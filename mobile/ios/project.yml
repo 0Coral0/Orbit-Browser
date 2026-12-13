@@ -9,6 +9,8 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      - path: ../../ui/index.html
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.orbit.browser

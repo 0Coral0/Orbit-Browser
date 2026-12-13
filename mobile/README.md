@@ -1,16 +1,13 @@
 # Orbit Mobile
 
-These are platform-native mobile implementations of Orbit, deliberately separate from the desktop `wry` windowing code. Android uses `WebView`; iOS uses `WKWebView`.
-
-Because Orbit is a browser, it can load both `https` and legacy `http` sites. Use `https` whenever a site supports it; unencrypted HTTP connections do not protect what you send or receive.
+The mobile apps are native shells around the same Orbit interface used by the desktop app. Android uses `WebView`; iOS uses `WKWebView`. The shared `ui/index.html` chrome renders tabs, settings, onboarding, the homepage, and loading states, while each open page is a native webview positioned inside the interface's content area.
 
 Both apps support:
 
-- URL-or-search omnibox with safe `http`/`https` navigation
-- Multiple tabs, session restoration and a new private tab
-- Back, forward, reload, stop, progress and pull-to-refresh / native scroll
-- Local bookmarks, share sheet, find-in-page and a desktop-site toggle
-- Native upload and download handoff
-- Temporary non-restored tabs (iOS uses an in-memory web-data store; Android avoids saving their session or cache)
+- The desktop Orbit tab strip, toolbar, homepage, welcome flow, settings, themes, search engines, and loading animation
+- Multiple pages with titles, favicons, back/forward/reload, and session-safe navigation
+- URL-or-search omnibox behaviour driven by the shared desktop settings
+- Native page lifecycle events for loading, metadata, popups, downloads, and file choosers
+- Platform back navigation and safe-area-aware layout
 
 They do not claim to bypass platform sandboxing, tracking restrictions, or web-site access controls.

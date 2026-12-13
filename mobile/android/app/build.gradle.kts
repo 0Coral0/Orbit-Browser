@@ -13,4 +13,14 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
+
+    sourceSets {
+        getByName("main") {
+            assets.srcDir("../../../ui")
+        }
+    }
+}
+
+dependencies {
+    implementation("androidx.webkit:webkit:1.12.1")
 }
