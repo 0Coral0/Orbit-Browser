@@ -113,7 +113,7 @@ final class BrowserStore: ObservableObject {
         if let url = URL(string: value), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" { return url }
         if !value.contains(" "), value.contains("."), let url = URL(string: "https://" + value) { return url }
         if engine == "custom", customEngine.contains("%s"), let url = URL(string: customEngine.replacingOccurrences(of: "%s", with: value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) { return url }
-        guard let template = BrowserStore.engines.first(where: { $0.id == engine })?.url ?? BrowserStore.engines[0].url else { return home }
+        let template = BrowserStore.engines.first(where: { $0.id == engine })?.url ?? BrowserStore.engines[0].url
         let query = value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         return URL(string: template.replacingOccurrences(of: "%s", with: query)) ?? home
     }

@@ -11,10 +11,10 @@ struct OrbitLogoView: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let scale = size / 128
             let seconds = timeline.date.timeIntervalSince1970
-            let angle = (seconds.truncatingRemainder(dividingBy: 7) / 7) * .pi * 2
+            let angle = (seconds.truncatingRemainder(dividingBy: 7) / 7) * Double.pi * 2
             let ex = 53 * cos(angle)
             let ey = 19 * sin(angle)
-            let rotated = -38 * .pi / 180
+            let rotated = -38 * Double.pi / 180
             let mx = 64 + (ex * cos(rotated) - ey * sin(rotated))
             let my = 64 + (ex * sin(rotated) + ey * cos(rotated))
 

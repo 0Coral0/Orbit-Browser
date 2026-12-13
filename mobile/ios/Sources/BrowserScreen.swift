@@ -85,10 +85,10 @@ struct BrowserScreen: View {
     private var bottomBar: some View {
         OrbitGlassContainer {
             HStack(spacing: 8) {
-                glassButton("chevron.left", enabled: browser.selected?.webView.canGoBack() == true) {
+                glassButton("chevron.left", enabled: browser.selected?.webView.canGoBack == true) {
                     browser.selected?.webView.goBack()
                 }
-                glassButton("chevron.right", enabled: browser.selected?.webView.canGoForward() == true) {
+                glassButton("chevron.right", enabled: browser.selected?.webView.canGoForward == true) {
                     browser.selected?.webView.goForward()
                 }
                 glassButton("arrow.clockwise") {
@@ -222,7 +222,7 @@ private struct SelectedPage: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            if let url = tab.url {
+            if tab.url != nil {
                 NativeWebView(tab: tab)
                     .id(tab.id)
             } else {
