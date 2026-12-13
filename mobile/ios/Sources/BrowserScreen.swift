@@ -27,7 +27,16 @@ struct BrowserScreen: View {
                         .padding(.horizontal, 10)
                         .onReceive(tab.$url) { address = $0.absoluteString }
                 } else {
-                    ContentUnavailableView("No open pages", systemImage: "globe")
+                    VStack(spacing: 12) {
+                        Image(systemName: "globe")
+                            .font(.system(size: 48))
+                            .foregroundStyle(.secondary)
+                        Text("No open pages")
+                            .font(.title2.weight(.semibold))
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 bottomBar
             }
@@ -36,7 +45,9 @@ struct BrowserScreen: View {
         .onChange(of: browser.selectedID) { _ in address = browser.selected?.url.absoluteString ?? "" }
         .sheet(isPresented: $showBookmarks) { BookmarksSheet() }
         .alert("Clear browsing data?", isPresented: $showClearConfirmation) {
-            Button("Clear", role: .destructive) { browser.clearBrowsingData() }
+            Button("Clear", role: .destructive) {
+                Task { await browser.clearBrowsingData() }
+            }
             Button("Cancel", role: .cancel) { }
         } message: { Text("This removes saved session data, cookies, and website storage from normal tabs.") }
         .alert("Find in page", isPresented: $showFind) {

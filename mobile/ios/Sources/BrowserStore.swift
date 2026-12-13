@@ -74,9 +74,10 @@ final class BrowserStore: ObservableObject {
         persistBookmarks()
     }
 
-    func clearBrowsingData() {
+    @MainActor
+    func clearBrowsingData() async {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast)
+        await WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast)
         UserDefaults.standard.removeObject(forKey: sessionKey)
     }
 
