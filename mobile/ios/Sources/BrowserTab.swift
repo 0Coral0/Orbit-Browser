@@ -1,64 +1,92 @@
+import Combine
 import Foundation
 import WebKit
 
-final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
-    let id: Int
+final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDelegate, WKUIDelegate {
+    let id = UUID()
+    let temporary: Bool
     let webView: WKWebView
-    private let onLoad: (Bool, URL?) -> Void
-    private let onMeta: ([String: Any]) -> Void
+
+    @Published var url: URL?
+    @Published var title = "New tab"
+    @Published var progress: Double = 0
+    @Published var isLoading = false
+    @Published private(set) var isDesktopSite = false
+
     private let onOpenURL: (URL) -> Void
     private let onExternalURL: (URL) -> Void
+    private let onNavigation: () -> Void
     private var titleObserver: NSKeyValueObservation?
-    private var lastTitle = ""
-    private var lastURL: URL?
+    private var progressObserver: NSKeyValueObservation?
+    private let desktopAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15 OrbitDesktop"
 
-    init(
-        id: Int,
-        pageHandler: OrbitPageMessageHandler,
-        onLoad: @escaping (Bool, URL?) -> Void,
-        onMeta: @escaping ([String: Any]) -> Void,
-        onOpenURL: @escaping (URL) -> Void,
-        onExternalURL: @escaping (URL) -> Void
-    ) {
-        self.id = id
-        self.onLoad = onLoad
-        self.onMeta = onMeta
+    init(url: URL?, temporary: Bool, onOpenURL: @escaping (URL) -> Void, onExternalURL: @escaping (URL) -> Void, onNavigation: @escaping () -> Void) {
+        self.temporary = temporary
         self.onOpenURL = onOpenURL
         self.onExternalURL = onExternalURL
+        self.onNavigation = onNavigation
 
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = temporary ? .nonPersistent() : .default()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
-        configuration.userContentController.add(pageHandler, name: "orbitPage")
-        configuration.userContentController.addUserScript(WKUserScript(
-            source: Self.bridgeScript,
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: true
-        ))
-
         webView = WKWebView(frame: .zero, configuration: configuration)
-        super.init()
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.isOpaque = true
         webView.backgroundColor = .white
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        super.init()
+
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        if let url { load(url) }
         titleObserver = webView.observe(\.title, options: [.new]) { [weak self] webView, _ in
-            guard let title = webView.title, !title.isEmpty, title != self?.lastTitle else { return }
-            self?.lastTitle = title
-            self?.onMeta(["title": title])
+            guard let title = webView.title, !title.isEmpty else { return }
+            self?.title = title
+        }
+        progressObserver = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] webView, _ in
+            self?.progress = webView.estimatedProgress
+            self?.isLoading = webView.isLoading
         }
     }
 
+    deinit { invalidate() }
+
     func invalidate() {
         titleObserver?.invalidate()
-        titleObserver = nil
+        progressObserver?.invalidate()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
         webView.stopLoading()
-        webView.removeFromSuperview()
+    }
+
+    func load(_ url: URL) {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
+        self.url = url
+        webView.load(URLRequest(url: url))
+    }
+
+    func showHome() {
+        url = nil
+        isLoading = false
+        progress = 0
+        webView.stopLoading()
+        onNavigation()
+    }
+
+    func toggleDesktopSite() {
+        webView.customUserAgent = isDesktopSite ? nil : desktopAgent
+        isDesktopSite.toggle()
+        webView.reload()
+    }
+
+    func find(_ text: String) {
+        webView.evaluateJavaScript("window.find(\(javascriptString(text)))")
+    }
+
+    private func javascriptString(_ value: String) -> String {
+        if let data = try? JSONEncoder().encode(value), let text = String(data: data, encoding: .utf8) { return text }
+        return "\"\""
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -66,7 +94,6 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
             decisionHandler(.cancel)
             return
         }
-        lastURL = url
         let scheme = url.scheme?.lowercased() ?? ""
         if navigationAction.targetFrame == nil, scheme == "http" || scheme == "https" {
             onOpenURL(url)
@@ -82,50 +109,29 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        onLoad(true, webView.url ?? lastURL)
+        isLoading = true
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        lastURL = webView.url ?? lastURL
-        emitMeta()
-        onLoad(false, lastURL)
+        url = webView.url ?? url
+        isLoading = false
+        onNavigation()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        onLoad(false, webView.url ?? lastURL)
+        isLoading = false
+        url = webView.url ?? url
+        onNavigation()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        onLoad(false, webView.url ?? lastURL)
+        isLoading = false
+        url = webView.url ?? url
+        onNavigation()
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url { onOpenURL(url) }
         return nil
     }
-
-    private func emitMeta() {
-        webView.evaluateJavaScript(Self.metaScript)
-    }
-
-    private static let bridgeScript = """
-    window.ipc = { postMessage: function(message) { try { window.webkit.messageHandlers.orbitPage.postMessage(message); } catch (e) {} } };
-    (() => {
-      if (window.__orbit) return; window.__orbit = 1;
-      const post = (o) => { try { window.ipc.postMessage(JSON.stringify(o)); } catch (e) {} };
-      const icon = () => { const l = document.querySelector('link[rel~="icon"]'); return l ? l.href : location.origin + '/favicon.ico'; };
-      const meta = () => post({ t: 'meta', url: location.href, icon: icon() });
-      addEventListener('DOMContentLoaded', meta);
-      addEventListener('load', meta);
-      addEventListener('popstate', () => post({ t: 'meta', url: location.href }));
-      for (const m of ['pushState', 'replaceState']) {
-        const orig = history[m];
-        history[m] = function () { const r = orig.apply(this, arguments); post({ t: 'meta', url: location.href }); return r; };
-      }
-    })();
-    """
-
-    private static let metaScript = """
-    (function(){var l=document.querySelector('link[rel~="icon"]');var icon=l?l.href:location.origin+'/favicon.ico';window.ipc.postMessage(JSON.stringify({t:'meta',url:location.href,icon:icon}));})()
-    """
 }

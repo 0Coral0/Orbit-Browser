@@ -4,11 +4,22 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.ValueCallback;
@@ -17,359 +28,238 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
 import android.widget.FrameLayout;
-
-import androidx.webkit.JavaScriptReplyProxy;
-import androidx.webkit.WebMessageCompat;
-import androidx.webkit.WebViewCompat;
-import androidx.webkit.WebViewFeature;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
-import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.Collections;
-import java.util.HashMap;
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
+import java.util.ArrayList;
 import java.util.Locale;
-import java.util.Map;
 
-/** Orbit's desktop chrome, hosted in a WebView, with native WebViews for pages. */
+/** A mobile-first Orbit browser shell with native tabs and an Orbit homepage. */
 public final class MainActivity extends Activity {
-    private static final String ORIGIN = "https://orbit.local";
     private static final String PREFS = "orbit";
-    private static final String STATE = "desktop.state";
+    private static final String SESSION = "session";
+    private static final String BOOKMARKS = "bookmarks";
     private static final int PICK_FILE = 4;
-    private static final int NIGHT = 0xFF141A3A;
 
-    private final Map<Integer, Page> pages = new HashMap<>();
-    private final Map<WebView, Integer> pageIds = new HashMap<>();
-    private WebView chrome;
-    private FrameLayout contentHost;
-    private Viewport viewport;
-    private int activePage = -1;
+    private static final int INK = 0xFF141A3A;
+    private static final int DUSK = 0xFF232B5C;
+    private static final int LIFT = 0xFF303A78;
+    private static final int MIST = 0xFFE8EBFF;
+    private static final int DIM = 0xFF9AA3D6;
+    private static final int SUN = 0xFFFFB347;
+    private static final int RING = 0xFF7C8CFF;
+
+    private final ArrayList<BrowserTab> tabs = new ArrayList<>();
+    private final ArrayList<String> bookmarks = new ArrayList<>();
+    private LinearLayout tabStrip;
+    private FrameLayout pageHost;
+    private OrbitHomeView homeView;
+    private EditText omnibox;
+    private ProgressBar progress;
+    private TextView back;
+    private TextView forward;
+    private TextView reload;
+    private int selected = -1;
     private ValueCallback<Uri[]> fileCallback;
-
-    private static final class Page {
-        final int id;
-        final WebView webView;
-
-        Page(int id, WebView webView) {
-            this.id = id;
-            this.webView = webView;
-        }
-    }
-
-    private static final class Viewport {
-        float x;
-        float y;
-        float width;
-        float height;
-        float innerWidth;
-        float innerHeight;
-    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         CookieManager.getInstance().setAcceptCookie(true);
         buildChrome();
-        loadChrome();
+        restoreBookmarks();
+        if (!restoreSession()) addTab("", false, true);
+    }
+
+    @Override protected void onPause() {
+        saveSession();
+        super.onPause();
     }
 
     @Override protected void onDestroy() {
-        for (Page page : pages.values()) page.webView.destroy();
-        pages.clear();
-        pageIds.clear();
-        if (chrome != null) chrome.destroy();
+        for (BrowserTab tab : tabs) tab.webView.destroy();
         super.onDestroy();
     }
 
     private void buildChrome() {
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(NIGHT);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF1D2550, 0xFF10163A});
+        root.setBackground(background);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(0, insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom());
+            return insets;
+        });
 
-        chrome = new WebView(this);
-        WebSettings settings = chrome.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setMediaPlaybackRequiresUserGesture(true);
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
-        chrome.setBackgroundColor(NIGHT);
-        chrome.addJavascriptInterface(new ChromeIpc(), "OrbitChromeIpc");
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(chrome, "ipc", Collections.singleton("*"), this::onWebMessage);
-        }
-        chrome.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> layoutPages());
-        root.addView(chrome, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(8), dp(6), dp(8), dp(6));
+        top.setBackgroundColor(DUSK);
 
-        contentHost = new FrameLayout(this);
-        root.addView(contentHost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        tabStrip = new LinearLayout(this);
+        tabStrip.setOrientation(LinearLayout.HORIZONTAL);
+        tabStrip.setGravity(Gravity.CENTER_VERTICAL);
+        scroll.addView(tabStrip);
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        top.addView(scroll, scrollParams);
+
+        TextView add = iconButton("+", "New tab", v -> addTab("", false, true));
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(40), dp(40));
+        addParams.leftMargin = dp(6);
+        top.addView(add, addParams);
+        root.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+
+        pageHost = new FrameLayout(this);
+        homeView = new OrbitHomeView(this, new OrbitHomeView.Listener() {
+            @Override public void onSearch(String text) { navigate(text); }
+            @Override public void onPick(String url) { navigate(url); }
+        });
+        pageHost.addView(homeView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout.LayoutParams pageParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        root.addView(pageHost, pageParams);
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgressTintList(ColorStateList.valueOf(SUN));
+        progress.setVisibility(View.GONE);
+        root.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setPadding(dp(8), dp(8), dp(8), dp(8));
+        bottom.setBackgroundColor(DUSK);
+
+        back = iconButton("‹", "Back", v -> { if (current() != null && active().canGoBack()) active().goBack(); });
+        forward = iconButton("›", "Forward", v -> { if (current() != null && active().canGoForward()) active().goForward(); });
+        reload = iconButton("⟳", "Reload", v -> { if (current() != null) active().reload(); });
+        bottom.addView(back, iconParams());
+        bottom.addView(forward, iconParams());
+        bottom.addView(reload, iconParams());
+
+        omnibox = new EditText(this);
+        omnibox.setSingleLine(true);
+        omnibox.setTextColor(MIST);
+        omnibox.setHintTextColor(DIM);
+        omnibox.setHint("Search or enter address");
+        omnibox.setTextSize(15);
+        omnibox.setImeOptions(EditorInfo.IME_ACTION_GO);
+        omnibox.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        GradientDrawable omniboxBg = new GradientDrawable();
+        omniboxBg.setColor(INK);
+        omniboxBg.setCornerRadius(dp(20));
+        omniboxBg.setStroke(dp(1), LIFT);
+        omnibox.setBackground(omniboxBg);
+        omnibox.setPadding(dp(16), 0, dp(16), 0);
+        omnibox.setOnEditorActionListener((v, action, event) -> {
+            if (action == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                navigate(omnibox.getText().toString());
+                omnibox.clearFocus();
+                return true;
+            }
+            return false;
+        });
+        LinearLayout.LayoutParams omniParams = new LinearLayout.LayoutParams(0, dp(44), 1);
+        omniParams.leftMargin = dp(8);
+        omniParams.rightMargin = dp(8);
+        bottom.addView(omnibox, omniParams);
+
+        TextView menu = iconButton("⚙", "More", this::showMenu);
+        bottom.addView(menu, iconParams());
+        root.addView(bottom, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
         setContentView(root);
     }
 
-    private void loadChrome() {
-        String html;
-        try {
-            html = readAsset("index.html");
-        } catch (Exception e) {
-            throw new IllegalStateException("Could not load Orbit UI", e);
-        }
-        String saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(STATE, "{}");
-        if (saved == null || saved.trim().isEmpty()) saved = "{}";
-        String mobile = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">"
-            + "<style>"
-            + "#winctl,.rz{display:none!important}"
-            + "#tabs{overflow:hidden}"
-            + "#orbit-tabs{display:flex;align-items:flex-end;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}"
-            + "#orbit-tabs::-webkit-scrollbar{display:none}"
-            + "@media (max-width:640px){:root{--tabw:132px}#bar{padding:0 8px;gap:4px}.nav{width:36px;height:36px}#addr{height:36px;border-radius:18px}.pwrap{grid-template-columns:1fr}.pnav{flex-direction:row;align-items:center;padding:10px 12px;gap:6px;overflow-x:auto}.pnav h2{display:none}.pnav .grow{display:none}.pbody{padding:18px 16px 48px}#solar{scale:.72}#home{gap:12px}.homelogo{width:120px;height:120px}.hello h1{font-size:25px}}"
-            + "</style>"
-            + "<script>window.__state = " + saved + ";</script>"
-            + "<script>"
-            + "if (!window.ipc || typeof window.ipc.postMessage !== 'function') window.ipc = { postMessage: function(message) { OrbitChromeIpc.postMessage(message); } };"
-            + "(function(){function report(){var el=document.getElementById('view');if(!el||!window.ipc)return;var r=el.getBoundingClientRect();window.ipc.postMessage(JSON.stringify({t:'viewport',x:r.left,y:r.top,w:r.width,h:r.height,iw:window.innerWidth,ih:window.innerHeight}));}"
-            + "function wrapTabs(){var strip=document.getElementById('tabs');if(!strip||document.getElementById('orbit-tabs'))return;var wrap=document.createElement('div');wrap.id='orbit-tabs';strip.insertBefore(wrap,strip.firstChild);function park(){Array.prototype.slice.call(strip.querySelectorAll(':scope > .tab')).forEach(function(el){wrap.appendChild(el);});}park();new MutationObserver(park).observe(strip,{childList:true});}"
-            + "window.addEventListener('DOMContentLoaded',function(){wrapTabs();report();var el=document.getElementById('view');if(el&&window.ResizeObserver)new ResizeObserver(report).observe(el);});"
-            + "window.addEventListener('resize',report);"
-            + "})();"
-            + "</script>";
-        html = html.replace("<head>", "<head>" + mobile);
-        chrome.loadDataWithBaseURL(ORIGIN + "/", html, "text/html", "UTF-8", null);
-    }
-
-    private String readAsset(String name) throws Exception {
-        try (InputStream in = getAssets().open(name); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        }
-    }
-
-    private void onWebMessage(WebView view, WebMessageCompat message, Uri sourceOrigin, boolean isMainFrame, JavaScriptReplyProxy replyProxy) {
-        if (isMainFrame && message.getType() == WebMessageCompat.TYPE_STRING) handleUiMessage(message.getData());
-    }
-
-    private final class ChromeIpc {
-        @android.webkit.JavascriptInterface
-        public void postMessage(String message) {
-            runOnUiThread(() -> handleUiMessage(message));
-        }
-    }
-
-    private void handleUiMessage(String raw) {
-        if (raw == null || raw.isEmpty()) return;
-        try {
-            JSONObject message = new JSONObject(raw);
-            String type = message.optString("t");
-            switch (type) {
-                case "save":
-                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                        .putString(STATE, message.optString("json", "{}"))
-                        .apply();
-                    break;
-                case "new":
-                    createPage(message.optInt("id"));
-                    break;
-                case "nav": {
-                    Page page = pages.get(message.optInt("id"));
-                    String url = message.optString("url");
-                    if (page != null && (url.startsWith("http://") || url.startsWith("https://") || url.equals("about:blank"))) {
-                        page.webView.loadUrl(url);
-                    }
-                    break;
-                }
-                case "close":
-                    closePage(message.optInt("id"));
-                    break;
-                case "view":
-                    activePage = message.isNull("id") ? -1 : message.optInt("id");
-                    layoutPages();
-                    break;
-                case "back":
-                    evaluatePage(message.optInt("id"), "history.back()");
-                    break;
-                case "forward":
-                    evaluatePage(message.optInt("id"), "history.forward()");
-                    break;
-                case "reload":
-                    evaluatePage(message.optInt("id"), "location.reload()");
-                    break;
-                case "viewport": {
-                    Viewport next = new Viewport();
-                    next.x = (float) message.optDouble("x");
-                    next.y = (float) message.optDouble("y");
-                    next.width = (float) message.optDouble("w");
-                    next.height = (float) message.optDouble("h");
-                    next.innerWidth = (float) message.optDouble("iw");
-                    next.innerHeight = (float) message.optDouble("ih");
-                    viewport = next;
-                    layoutPages();
-                    break;
-                }
-                default:
-                    break;
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
     @SuppressLint("SetJavaScriptEnabled")
-    private void createPage(int id) {
-        if (id <= 0 || pages.containsKey(id)) return;
-        WebView webView = new WebView(this);
-        WebSettings settings = webView.getSettings();
+    private void addTab(String address, boolean temporary, boolean select) {
+        WebView view = new WebView(this);
+        WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        settings.setSupportMultipleWindows(false);
-        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setSupportMultipleWindows(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
-        webView.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
-        webView.setBackgroundColor(0xFFFFFFFF);
-
-        Page page = new Page(id, webView);
-        pages.put(id, page);
-        pageIds.put(webView, id);
-
-        boolean modern = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
-        if (modern) {
-            WebViewCompat.addWebMessageListener(webView, "ipc", Collections.singleton("*"), this::onPageMessage);
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                WebViewCompat.addDocumentStartJavaScript(webView, PAGE_JS, Collections.singleton("*"));
-            }
-        } else {
-            webView.addJavascriptInterface(new PageIpc(id), "ipc");
+        if (temporary) {
+            settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+            settings.setSaveFormData(false);
         }
-
-        webView.setWebViewClient(new OrbitClient(page));
-        webView.setWebChromeClient(new OrbitChrome(page));
-        webView.setDownloadListener(downloadListener());
-        webView.setVisibility(View.GONE);
-        contentHost.addView(webView, new FrameLayout.LayoutParams(0, 0));
-        layoutPages();
-    }
-
-    private void closePage(int id) {
-        Page page = pages.remove(id);
-        if (page == null) return;
-        pageIds.remove(page.webView);
-        contentHost.removeView(page.webView);
-        page.webView.destroy();
-        if (activePage == id) activePage = -1;
-        layoutPages();
-    }
-
-    private void onPageMessage(WebView view, WebMessageCompat message, Uri sourceOrigin, boolean isMainFrame, JavaScriptReplyProxy replyProxy) {
-        if (!isMainFrame || message.getType() != WebMessageCompat.TYPE_STRING) return;
-        Integer id = pageIds.get(view);
-        if (id == null) return;
-        try {
-            JSONObject event = new JSONObject(message.getData());
-            if (!"meta".equals(event.optString("t"))) return;
-            JSONObject meta = new JSONObject();
-            if (event.has("title")) meta.put("title", event.optString("title"));
-            if (event.has("icon")) meta.put("icon", event.optString("icon"));
-            if (event.has("url")) meta.put("url", event.optString("url"));
-            sendOrbitMeta(id, meta);
-        } catch (Exception ignored) {
+        view.setBackgroundColor(Color.WHITE);
+        BrowserTab tab = new BrowserTab(view, temporary);
+        if (address != null && !address.isEmpty()) {
+            tab.url = normalize(address);
+            view.loadUrl(tab.url);
         }
-    }
-
-    private final class PageIpc {
-        private final int id;
-        PageIpc(int id) { this.id = id; }
-
-        @android.webkit.JavascriptInterface
-        public void postMessage(String message) {
-            runOnUiThread(() -> {
-                if (!pages.containsKey(id)) return;
-                try {
-                    JSONObject event = new JSONObject(message);
-                    if (!"meta".equals(event.optString("t"))) return;
-                    JSONObject meta = new JSONObject();
-                    if (event.has("title")) meta.put("title", event.optString("title"));
-                    if (event.has("icon")) meta.put("icon", event.optString("icon"));
-                    if (event.has("url")) meta.put("url", event.optString("url"));
-                    sendOrbitMeta(id, meta);
-                } catch (Exception ignored) {
-                }
-            });
-        }
-    }
-
-    private void sendOrbitMeta(int id, JSONObject meta) {
-        chrome.evaluateJavascript("window.orbit && window.orbit.meta(" + id + "," + meta.toString() + ")", null);
-    }
-
-    private void evaluatePage(int id, String script) {
-        Page page = pages.get(id);
-        if (page != null) page.webView.evaluateJavascript(script, null);
-    }
-
-    private void layoutPages() {
-        if (contentHost == null || viewport == null || viewport.innerWidth <= 0 || viewport.innerHeight <= 0) return;
-        float scaleX = chrome.getWidth() / viewport.innerWidth;
-        float scaleY = chrome.getHeight() / viewport.innerHeight;
-        if (scaleX <= 0 || scaleY <= 0) return;
-        int x = Math.round(viewport.x * scaleX);
-        int y = Math.round(viewport.y * scaleY);
-        int width = Math.round(viewport.width * scaleX);
-        int height = Math.round(viewport.height * scaleY);
-        for (Page page : pages.values()) {
-            boolean visible = page.id == activePage;
-            page.webView.setVisibility(visible ? View.VISIBLE : View.GONE);
-            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(Math.max(1, width), Math.max(1, height));
-            params.leftMargin = x;
-            params.topMargin = y;
-            page.webView.setLayoutParams(params);
-        }
+        view.setWebViewClient(new OrbitClient(tab));
+        view.setWebChromeClient(new OrbitChrome(tab));
+        view.setDownloadListener(downloadListener());
+        tabs.add(tab);
+        pageHost.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (select) selectTab(tabs.size() - 1);
+        else renderTabs();
     }
 
     private final class OrbitClient extends WebViewClient {
-        private final Page page;
-        OrbitClient(Page page) { this.page = page; }
+        private final BrowserTab tab;
+        OrbitClient(BrowserTab tab) { this.tab = tab; }
 
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
             if (scheme.equals("http") || scheme.equals("https")) return false;
             try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
-            catch (ActivityNotFoundException ignored) { }
+            catch (ActivityNotFoundException ignored) { Toast.makeText(MainActivity.this, "No app can open this link", Toast.LENGTH_SHORT).show(); }
             return true;
         }
 
-        @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
-            sendLoad(page.id, true, url);
-        }
-
         @Override public void onPageFinished(WebView view, String url) {
-            sendLoad(page.id, false, view.getUrl() == null ? url : view.getUrl());
-            view.evaluateJavascript(PAGE_META_JS, null);
-        }
-
-        @Override public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
-            view.evaluateJavascript(PAGE_META_JS, null);
+            if (tab == current()) {
+                tab.url = view.getUrl() == null ? url : view.getUrl();
+                omnibox.setText(tab.url);
+                updateControls();
+            }
+            saveSession();
+            renderTabs();
         }
     }
 
     private final class OrbitChrome extends WebChromeClient {
-        private final Page page;
-        OrbitChrome(Page page) { this.page = page; }
+        private final BrowserTab tab;
+        OrbitChrome(BrowserTab tab) { this.tab = tab; }
 
         @Override public void onReceivedTitle(WebView view, String title) {
-            if (title == null || title.trim().isEmpty()) return;
-            try {
-                JSONObject meta = new JSONObject().put("title", title.trim());
-                sendOrbitMeta(page.id, meta);
-            } catch (Exception ignored) {
-            }
+            tab.title = title == null || title.trim().isEmpty() ? "New tab" : title.trim();
+            renderTabs();
+        }
+
+        @Override public void onProgressChanged(WebView view, int value) {
+            if (tab != current()) return;
+            progress.setProgress(value);
+            progress.setVisibility(value >= 100 ? View.GONE : View.VISIBLE);
+        }
+
+        @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, android.os.Message resultMsg) {
+            addTab("", false, true);
+            WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+            transport.setWebView(active());
+            resultMsg.sendToTarget();
+            return true;
         }
 
         @Override public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -381,32 +271,10 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void sendLoad(int id, boolean started, String url) {
-        chrome.evaluateJavascript(
-            "window.orbit && window.orbit.load(" + id + "," + started + "," + jsonString(url == null ? "" : url) + ")",
-            null
-        );
-    }
-
-    private String jsonString(String value) {
-        try {
-            String encoded = new JSONArray().put(value).toString();
-            return encoded.substring(1, encoded.length() - 1);
-        } catch (Exception e) {
-            return "\"\"";
-        }
-    }
-
-    @Override public void onBackPressed() {
-        Page page = pages.get(activePage);
-        if (page != null && page.webView.canGoBack()) page.webView.goBack();
-        else super.onBackPressed();
-    }
-
     private DownloadListener downloadListener() {
         return (url, userAgent, contentDisposition, mimeType, contentLength) -> {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
-            catch (ActivityNotFoundException ignored) { }
+            catch (ActivityNotFoundException ignored) { Toast.makeText(this, "Download link opened", Toast.LENGTH_SHORT).show(); }
         };
     }
 
@@ -418,19 +286,244 @@ public final class MainActivity extends Activity {
         fileCallback = null;
     }
 
-    private static final String PAGE_JS = "(() => {"
-        + "if (window.__orbit) return; window.__orbit = 1;"
-        + "const post = (o) => { try { window.ipc.postMessage(JSON.stringify(o)); } catch (e) {} };"
-        + "const icon = () => { const l = document.querySelector('link[rel~=\"icon\"]'); return l ? l.href : location.origin + '/favicon.ico'; };"
-        + "const meta = () => post({ t: 'meta', url: location.href, icon: icon() });"
-        + "addEventListener('DOMContentLoaded', meta);"
-        + "addEventListener('load', meta);"
-        + "addEventListener('popstate', () => post({ t: 'meta', url: location.href }));"
-        + "for (const m of ['pushState', 'replaceState']) {"
-        + "const orig = history[m];"
-        + "history[m] = function () { const r = orig.apply(this, arguments); post({ t: 'meta', url: location.href }); return r; };"
-        + "}"
-        + "})();";
+    private void navigate(String raw) {
+        String url = normalize(raw);
+        if (selected < 0) {
+            addTab(url, false, true);
+            return;
+        }
+        BrowserTab tab = current();
+        tab.url = url;
+        if (url.isEmpty()) {
+            tab.webView.stopLoading();
+            selectTab(selected);
+        } else {
+            tab.webView.loadUrl(url);
+        }
+        omnibox.setText(url);
+    }
 
-    private static final String PAGE_META_JS = "(function(){var l=document.querySelector('link[rel~=\"icon\"]');var icon=l?l.href:location.origin+'/favicon.ico';window.ipc.postMessage(JSON.stringify({t:'meta',url:location.href,icon:icon}));})()";
+    private String normalize(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) return "";
+        String lowered = value.toLowerCase(Locale.ROOT);
+        if (lowered.startsWith("http://") || lowered.startsWith("https://")) return value;
+        if (value.contains(".") && !value.contains(" ")) return "https://" + value;
+        try {
+            return "https://duckduckgo.com/?q=" + URLEncoder.encode(value, "UTF-8");
+        } catch (UnsupportedEncodingException impossible) {
+            return "https://duckduckgo.com/?q=" + value;
+        }
+    }
+
+    private void selectTab(int index) {
+        if (index < 0 || index >= tabs.size()) return;
+        selected = index;
+        BrowserTab tab = current();
+        for (int i = 0; i < tabs.size(); i++) {
+            BrowserTab item = tabs.get(i);
+            boolean showPage = i == selected && !item.url.isEmpty();
+            item.webView.setVisibility(showPage ? View.VISIBLE : View.GONE);
+        }
+        homeView.setVisibility(tab.url.isEmpty() ? View.VISIBLE : View.GONE);
+        omnibox.setText(tab.url);
+        updateControls();
+        renderTabs();
+        homeView.refresh();
+        if (!tab.url.isEmpty()) tab.webView.requestFocus();
+    }
+
+    private void closeTab(int index) {
+        if (index < 0 || index >= tabs.size()) return;
+        BrowserTab tab = tabs.remove(index);
+        pageHost.removeView(tab.webView);
+        if (tab.temporary) tab.webView.clearCache(true);
+        tab.webView.destroy();
+        if (tabs.isEmpty()) { selected = -1; addTab("", false, true); }
+        else selectTab(Math.max(0, Math.min(index, tabs.size() - 1)));
+        saveSession();
+    }
+
+    private void renderTabs() {
+        if (tabStrip == null) return;
+        tabStrip.removeAllViews();
+        for (int i = 0; i < tabs.size(); i++) {
+            final int index = i;
+            BrowserTab tab = tabs.get(i);
+            LinearLayout pill = new LinearLayout(this);
+            pill.setOrientation(LinearLayout.HORIZONTAL);
+            pill.setGravity(Gravity.CENTER_VERTICAL);
+            pill.setPadding(dp(10), dp(6), dp(8), dp(6));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(14));
+            bg.setColor(index == selected ? LIFT : 0x33FFFFFF);
+            if (index == selected) bg.setStroke(dp(1), RING);
+            pill.setBackground(bg);
+
+            TextView title = new TextView(this);
+            title.setText((tab.temporary ? "◌ " : "") + ellipsize(tab.title, 16));
+            title.setTextColor(index == selected ? MIST : DIM);
+            title.setTextSize(13);
+            title.setMaxWidth(dp(130));
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setSingleLine(true);
+            pill.addView(title);
+
+            TextView close = new TextView(this);
+            close.setText("×");
+            close.setTextColor(DIM);
+            close.setTextSize(15);
+            close.setGravity(Gravity.CENTER);
+            close.setPadding(dp(6), 0, dp(2), 0);
+            close.setOnClickListener(v -> closeTab(index));
+            pill.addView(close);
+
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.rightMargin = dp(6);
+            pill.setOnClickListener(v -> selectTab(index));
+            tabStrip.addView(pill, params);
+        }
+    }
+
+    private void updateControls() {
+        if (selected < 0 || current() == null) {
+            back.setAlpha(.4f); forward.setAlpha(.4f); reload.setAlpha(.4f);
+            return;
+        }
+        back.setAlpha(active().canGoBack() ? 1f : .4f);
+        forward.setAlpha(active().canGoForward() ? 1f : .4f);
+        reload.setAlpha(1f);
+    }
+
+    private void showMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add("New tab");
+        menu.getMenu().add("New private tab");
+        menu.getMenu().add("Bookmark this page");
+        menu.getMenu().add("Bookmarks");
+        menu.getMenu().add("Share page");
+        menu.getMenu().add("Desktop site");
+        menu.getMenu().add("Find in page");
+        menu.getMenu().add("Clear browsing data");
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getTitle().toString()) {
+                case "New tab": addTab("", false, true); break;
+                case "New private tab": addTab("", true, true); break;
+                case "Bookmark this page": addBookmark(); break;
+                case "Bookmarks": showBookmarks(); break;
+                case "Share page": sharePage(); break;
+                case "Desktop site": toggleDesktopSite(); break;
+                case "Find in page": findInPage(); break;
+                case "Clear browsing data": clearData(); break;
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    private void addBookmark() {
+        String url = current() == null ? null : active().getUrl();
+        if (url == null || url.isEmpty() || bookmarks.contains(url)) return;
+        bookmarks.add(url);
+        persistBookmarks();
+        Toast.makeText(this, "Bookmark saved", Toast.LENGTH_SHORT).show();
+    }
+
+    private void showBookmarks() {
+        final String[] values = bookmarks.isEmpty() ? new String[]{"No bookmarks yet"} : bookmarks.toArray(new String[0]);
+        new android.app.AlertDialog.Builder(this).setTitle("Bookmarks")
+            .setItems(values, (dialog, which) -> { if (!bookmarks.isEmpty()) navigate(bookmarks.get(which)); })
+            .setNegativeButton("Close", null).show();
+    }
+
+    private void sharePage() {
+        String url = active().getUrl();
+        if (url == null) return;
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, url);
+        startActivity(Intent.createChooser(send, "Share page"));
+    }
+
+    private void toggleDesktopSite() {
+        WebSettings s = active().getSettings();
+        String ua = s.getUserAgentString();
+        boolean desktop = ua != null && ua.contains("OrbitDesktop");
+        s.setUserAgentString(desktop ? null : (ua == null ? "Mozilla/5.0" : ua) + " OrbitDesktop");
+        active().reload();
+    }
+
+    private void clearData() {
+        for (BrowserTab tab : tabs) tab.webView.clearHistory();
+        CookieManager.getInstance().removeAllCookies(null);
+        CookieManager.getInstance().flush();
+        for (BrowserTab tab : tabs) tab.webView.clearCache(true);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(SESSION).apply();
+        Toast.makeText(this, "Browsing data cleared", Toast.LENGTH_SHORT).show();
+    }
+
+    private void findInPage() {
+        final EditText input = new EditText(this);
+        input.setHint("Find on page");
+        new android.app.AlertDialog.Builder(this).setTitle("Find in page").setView(input)
+            .setPositiveButton("Find", (dialog, which) -> active().findAllAsync(input.getText().toString()))
+            .setNegativeButton("Close", (dialog, which) -> active().clearMatches()).show();
+    }
+
+    private boolean restoreSession() {
+        String raw = getSharedPreferences(PREFS, MODE_PRIVATE).getString(SESSION, "");
+        try {
+            JSONArray array = new JSONArray(raw);
+            for (int i = 0; i < array.length(); i++) addTab(array.getString(i), false, false);
+            if (tabs.isEmpty()) return false;
+            selectTab(0);
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+
+    private void saveSession() {
+        JSONArray values = new JSONArray();
+        for (BrowserTab tab : tabs) if (!tab.temporary && tab.url != null && !tab.url.isEmpty()) values.put(tab.url);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(SESSION, values.toString()).apply();
+    }
+
+    private void restoreBookmarks() {
+        String raw = getSharedPreferences(PREFS, MODE_PRIVATE).getString(BOOKMARKS, "[]");
+        try { JSONArray array = new JSONArray(raw); for (int i = 0; i < array.length(); i++) bookmarks.add(array.getString(i)); }
+        catch (Exception ignored) { }
+    }
+
+    private void persistBookmarks() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(BOOKMARKS, new JSONArray(bookmarks).toString()).apply();
+    }
+
+    @Override public void onBackPressed() {
+        if (current() != null && active().canGoBack()) active().goBack();
+        else super.onBackPressed();
+    }
+
+    private WebView active() { return current().webView; }
+    private BrowserTab current() { return selected >= 0 && selected < tabs.size() ? tabs.get(selected) : null; }
+    private TextView iconButton(String text, String description, View.OnClickListener listener) {
+        TextView button = new TextView(this);
+        button.setText(text);
+        button.setTextColor(MIST);
+        button.setTextSize(20);
+        button.setGravity(Gravity.CENTER);
+        button.setTypeface(null, Typeface.BOLD);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(LIFT);
+        button.setBackground(bg);
+        button.setContentDescription(description);
+        button.setOnClickListener(listener);
+        return button;
+    }
+    private LinearLayout.LayoutParams iconParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(40), dp(40));
+        params.rightMargin = dp(6);
+        return params;
+    }
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    private String ellipsize(String value, int limit) { return value.length() <= limit ? value : value.substring(0, limit - 1) + "…"; }
 }

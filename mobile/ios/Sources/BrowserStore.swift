@@ -1,202 +1,173 @@
 import Foundation
+import SwiftUI
 import WebKit
 
-struct OrbitViewport: Equatable {
-    var x: Double
-    var y: Double
-    var width: Double
-    var height: Double
-    var innerWidth: Double
-    var innerHeight: Double
+struct SavedTab: Codable {
+    let url: String
+}
+
+struct OrbitPalette {
+    let ink: Color
+    let dusk: Color
+    let lift: Color
+    let mist: Color
+    let dim: Color
+    let ring: Color
+    let sun: Color
+    let g1: Color
+    let g2: Color
 }
 
 final class BrowserStore: ObservableObject {
-    @Published private(set) var pages: [Int: BrowserTab] = [:]
-    @Published private(set) var activePageID: Int?
-    @Published private(set) var viewport: OrbitViewport?
+    static let themes: [String: OrbitPalette] = [
+        "midnight": OrbitPalette(ink: Color(red: 0.078, green: 0.102, blue: 0.227), dusk: Color(red: 0.137, green: 0.169, blue: 0.361), lift: Color(red: 0.188, green: 0.227, blue: 0.471), mist: Color(red: 0.910, green: 0.922, blue: 1.0), dim: Color(red: 0.604, green: 0.639, blue: 0.839), ring: Color(red: 0.486, green: 0.549, blue: 1.0), sun: Color(red: 1.0, green: 0.702, blue: 0.278), g1: Color(red: 0.110, green: 0.145, blue: 0.320), g2: Color(red: 0.063, green: 0.086, blue: 0.220)),
+        "nebula": OrbitPalette(ink: Color(red: 0.102, green: 0.059, blue: 0.180), dusk: Color(red: 0.169, green: 0.102, blue: 0.302), lift: Color(red: 0.259, green: 0.157, blue: 0.431), mist: Color(red: 0.949, green: 0.914, blue: 1.0), dim: Color(red: 0.718, green: 0.624, blue: 0.890), ring: Color(red: 0.753, green: 0.518, blue: 0.988), sun: Color(red: 1.0, green: 0.620, blue: 0.796), g1: Color(red: 0.140, green: 0.080, blue: 0.260), g2: Color(red: 0.080, green: 0.050, blue: 0.180)),
+        "aurora": OrbitPalette(ink: Color(red: 0.039, green: 0.118, blue: 0.145), dusk: Color(red: 0.067, green: 0.184, blue: 0.231), lift: Color(red: 0.106, green: 0.290, blue: 0.353), mist: Color(red: 0.886, green: 0.984, blue: 1.0), dim: Color(red: 0.525, green: 0.725, blue: 0.769), ring: Color(red: 0.176, green: 0.831, blue: 0.749), sun: Color(red: 0.639, green: 0.890, blue: 0.208), g1: Color(red: 0.060, green: 0.160, blue: 0.190), g2: Color(red: 0.040, green: 0.090, blue: 0.120)),
+        "ember": OrbitPalette(ink: Color(red: 0.133, green: 0.067, blue: 0.055), dusk: Color(red: 0.224, green: 0.110, blue: 0.086), lift: Color(red: 0.349, green: 0.161, blue: 0.122), mist: Color(red: 1.0, green: 0.941, blue: 0.902), dim: Color(red: 0.820, green: 0.635, blue: 0.561), ring: Color(red: 0.984, green: 0.443, blue: 0.522), sun: Color(red: 0.984, green: 0.749, blue: 0.141), g1: Color(red: 0.190, green: 0.090, blue: 0.070), g2: Color(red: 0.110, green: 0.050, blue: 0.045)),
+        "daylight": OrbitPalette(ink: Color(red: 0.933, green: 0.945, blue: 1.0), dusk: Color(red: 0.867, green: 0.890, blue: 0.984), lift: Color(red: 0.765, green: 0.800, blue: 0.953), mist: Color(red: 0.090, green: 0.118, blue: 0.302), dim: Color(red: 0.345, green: 0.384, blue: 0.561), ring: Color(red: 0.310, green: 0.388, blue: 1.0), sun: Color(red: 0.941, green: 0.549, blue: 0.0), g1: Color(red: 0.880, green: 0.900, blue: 0.990), g2: Color(red: 0.820, green: 0.850, blue: 0.960)),
+        "mono": OrbitPalette(ink: Color(red: 0.063, green: 0.063, blue: 0.063), dusk: Color(red: 0.114, green: 0.114, blue: 0.114), lift: Color(red: 0.200, green: 0.200, blue: 0.200), mist: Color(red: 0.949, green: 0.949, blue: 0.949), dim: Color(red: 0.604, green: 0.604, blue: 0.604), ring: Color(red: 0.816, green: 0.816, blue: 0.816), sun: Color(red: 1.0, green: 1.0, blue: 1.0), g1: Color(red: 0.080, green: 0.080, blue: 0.080), g2: Color(red: 0.050, green: 0.050, blue: 0.050))
+    ]
 
-    let chromeWebView: WKWebView
-    private let chromeHandler = OrbitChromeMessageHandler()
-    private let pageHandler = OrbitPageMessageHandler()
-    private let stateKey = "orbit.desktop.state.v1"
+    static let engines: [(id: String, name: String, url: String)] = [
+        ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=%s"),
+        ("google", "Google", "https://www.google.com/search?q=%s"),
+        ("bing", "Bing", "https://www.bing.com/search?q=%s"),
+        ("brave", "Brave Search", "https://search.brave.com/search?q=%s"),
+        ("ecosia", "Ecosia", "https://www.ecosia.org/search?q=%s"),
+        ("startpage", "Startpage", "https://www.startpage.com/do/search?q=%s")
+    ]
+
+    @Published private(set) var tabs: [BrowserTab] = []
+    @Published var selectedID: UUID?
+    @Published private(set) var bookmarks: [String] = []
+    @Published var name = "" { didSet { persistSettings() } }
+    @Published var theme = "midnight" { didSet { persistSettings() } }
+    @Published var accent = "" { didSet { persistSettings() } }
+    @Published var engine = "duckduckgo" { didSet { persistSettings() } }
+    @Published var customEngine = "" { didSet { persistSettings() } }
+
+    let home = URL(string: "https://www.google.com")!
+    private let sessionKey = "orbit.session.v1"
+    private let bookmarkKey = "orbit.bookmarks.v1"
+    private let settingsKey = "orbit.settings.v1"
 
     init() {
-        chromeWebView = Self.makeChromeWebView(handler: chromeHandler)
-        chromeHandler.store = self
-        pageHandler.store = self
-        loadChrome()
-    }
-
-    private static func makeChromeWebView(handler: OrbitChromeMessageHandler) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.userContentController.add(handler, name: "orbitChrome")
-        let webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.isOpaque = true
-        webView.backgroundColor = UIColor(red: 0.078, green: 0.102, blue: 0.227, alpha: 1)
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
-        return webView
-    }
-
-    private func loadChrome() {
-        guard let url = Bundle.main.url(forResource: "index", withExtension: "html"),
-              var html = try? String(contentsOf: url, encoding: .utf8) else { return }
-        let saved = UserDefaults.standard.string(forKey: stateKey) ?? "{}"
-        let inject = """
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-        <style>
-        #winctl,.rz{display:none!important}
-        #tabs{overflow:hidden}
-        #orbit-tabs{display:flex;align-items:flex-end;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
-        #orbit-tabs::-webkit-scrollbar{display:none}
-        @media (max-width:640px){:root{--tabw:132px}#bar{padding:0 8px;gap:4px}.nav{width:36px;height:36px}#addr{height:36px;border-radius:18px}.pwrap{grid-template-columns:1fr}.pnav{flex-direction:row;align-items:center;padding:10px 12px;gap:6px;overflow-x:auto}.pnav h2{display:none}.pnav .grow{display:none}.pbody{padding:18px 16px 48px}#solar{scale:.72}#home{gap:12px}.homelogo{width:120px;height:120px}.hello h1{font-size:25px}}
-        </style>
-        <script>window.__state = \(javascriptSafeJSON(saved));</script>
-        <script>
-        window.ipc = { postMessage: function(message) { try { window.webkit.messageHandlers.orbitChrome.postMessage(message); } catch (e) {} } };
-        (function(){function report(){var el=document.getElementById('view');if(!el)return;var r=el.getBoundingClientRect();window.ipc.postMessage(JSON.stringify({t:'viewport',x:r.left,y:r.top,w:r.width,h:r.height,iw:window.innerWidth,ih:window.innerHeight}));}
-        function wrapTabs(){var strip=document.getElementById('tabs');if(!strip||document.getElementById('orbit-tabs'))return;var wrap=document.createElement('div');wrap.id='orbit-tabs';strip.insertBefore(wrap,strip.firstChild);function park(){Array.prototype.slice.call(strip.querySelectorAll(':scope > .tab')).forEach(function(el){wrap.appendChild(el);});}park();new MutationObserver(park).observe(strip,{childList:true});}
-        window.addEventListener('DOMContentLoaded',function(){wrapTabs();report();var el=document.getElementById('view');if(el&&window.ResizeObserver)new ResizeObserver(report).observe(el);});
-        window.addEventListener('resize',report);
-        })();
-        </script>
-        """
-        html = html.replacingOccurrences(of: "<head>", with: "<head>" + inject)
-        chromeWebView.loadHTMLString(html, baseURL: URL(string: "https://orbit.local/"))
-    }
-
-    func handleChromeMessage(_ body: String) {
-        guard let data = body.data(using: .utf8),
-              let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let type = message["t"] as? String else { return }
-        switch type {
-        case "save":
-            if let json = message["json"] as? String {
-                UserDefaults.standard.set(json, forKey: stateKey)
-            }
-        case "new":
-            if let id = intValue(message["id"]) { addPage(id: id) }
-        case "nav":
-            if let id = intValue(message["id"]), let urlText = message["url"] as? String, let url = URL(string: urlText), isWebURL(url) {
-                pages[id]?.webView.load(URLRequest(url: url))
-            }
-        case "close":
-            if let id = intValue(message["id"]) { closePage(id: id) }
-        case "view":
-            if let id = intValue(message["id"]) { activePageID = id }
-            else { activePageID = nil }
-        case "back":
-            if let id = intValue(message["id"]) { pages[id]?.webView.evaluateJavaScript("history.back()") }
-        case "forward":
-            if let id = intValue(message["id"]) { pages[id]?.webView.evaluateJavaScript("history.forward()") }
-        case "reload":
-            if let id = intValue(message["id"]) { pages[id]?.webView.evaluateJavaScript("location.reload()") }
-        case "viewport":
-            viewport = OrbitViewport(
-                x: doubleValue(message["x"]),
-                y: doubleValue(message["y"]),
-                width: doubleValue(message["w"]),
-                height: doubleValue(message["h"]),
-                innerWidth: doubleValue(message["iw"]),
-                innerHeight: doubleValue(message["ih"])
-            )
-        default:
-            break
+        bookmarks = UserDefaults.standard.stringArray(forKey: bookmarkKey) ?? []
+        if let data = UserDefaults.standard.data(forKey: settingsKey),
+           let settings = try? JSONDecoder().decode([String: String].self, from: data) {
+            name = settings["name"] ?? ""
+            theme = settings["theme"] ?? "midnight"
+            accent = settings["accent"] ?? ""
+            engine = settings["engine"] ?? "duckduckgo"
+            customEngine = settings["customEngine"] ?? ""
+        }
+        let saved = (try? JSONDecoder().decode([SavedTab].self, from: UserDefaults.standard.data(forKey: sessionKey) ?? Data())) ?? []
+        if saved.isEmpty {
+            newTab(url: nil, temporary: false)
+        } else {
+            for item in saved { newTab(url: URL(string: item.url), temporary: false, select: false) }
+            selectedID = tabs.first?.id
         }
     }
 
-    func handlePageMessage(webView: WKWebView, body: String) {
-        guard let id = pages.first(where: { $0.value.webView === webView })?.key,
-              let data = body.data(using: .utf8),
-              let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              message["t"] as? String == "meta" else { return }
-        var fields: [String: Any] = [:]
-        if let title = message["title"] as? String { fields["title"] = title }
-        if let icon = message["icon"] as? String { fields["icon"] = icon }
-        if let url = message["url"] as? String { fields["url"] = url }
-        sendOrbit("meta", id: id, argument: fields)
+    var selected: BrowserTab? { tabs.first { $0.id == selectedID } }
+
+    var palette: OrbitPalette {
+        var value = BrowserStore.themes[theme] ?? BrowserStore.themes["midnight"]!
+        if !accent.isEmpty, let color = Color(hex: accent) {
+            value = OrbitPalette(ink: value.ink, dusk: value.dusk, lift: value.lift, mist: value.mist, dim: value.dim, ring: color, sun: value.sun, g1: value.g1, g2: value.g2)
+        }
+        return value
     }
 
-    private func addPage(id: Int) {
-        guard id > 0, pages[id] == nil else { return }
+    func newTab(url: URL? = nil, temporary: Bool = false, select: Bool = true) {
         let tab = BrowserTab(
-            id: id,
-            pageHandler: pageHandler,
-            onLoad: { [weak self] started, url in self?.sendLoad(id: id, started: started, url: url) },
-            onMeta: { [weak self] fields in self?.sendOrbit("meta", id: id, argument: fields) },
-            onOpenURL: { [weak self] url in self?.sendOpen(url: url) },
-            onExternalURL: { [weak self] url in self?.openExternal(url) }
+            url: url,
+            temporary: temporary,
+            onOpenURL: { [weak self] link in self?.open(link) },
+            onExternalURL: openExternal,
+            onNavigation: { [weak self] in self?.persistSession() }
         )
-        pages[id] = tab
+        tabs.append(tab)
+        if select { selectedID = tab.id }
+        persistSession()
     }
 
-    private func closePage(id: Int) {
-        guard let tab = pages.removeValue(forKey: id) else { return }
+    func close(_ tab: BrowserTab) {
+        guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        tabs.remove(at: index)
         tab.invalidate()
-        if activePageID == id { activePageID = nil }
+        if tabs.isEmpty { newTab(url: nil, temporary: false) }
+        else if selectedID == tab.id { selectedID = tabs[max(0, index - 1)].id }
+        persistSession()
     }
 
-    private func sendLoad(id: Int, started: Bool, url: URL?) {
-        chromeWebView.evaluateJavaScript("window.orbit && window.orbit.load(\(id),\(started),\(javascriptString(url?.absoluteString ?? "")))")
+    func load(_ text: String) {
+        guard let tab = selected, let url = normalize(text) else { selected?.showHome(); return }
+        tab.load(url)
     }
 
-    private func sendOrbit(_ function: String, id: Int, argument: Any) {
-        var json = "null"
-        if let data = try? JSONSerialization.data(withJSONObject: argument, options: []), let text = String(data: data, encoding: .utf8) {
-            json = text
+    func normalize(_ text: String) -> URL? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty { return nil }
+        if let url = URL(string: value), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" { return url }
+        if !value.contains(" "), value.contains("."), let url = URL(string: "https://" + value) { return url }
+        if engine == "custom", customEngine.contains("%s"), let url = URL(string: customEngine.replacingOccurrences(of: "%s", with: value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) { return url }
+        guard let template = BrowserStore.engines.first(where: { $0.id == engine })?.url ?? BrowserStore.engines[0].url else { return home }
+        let query = value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        return URL(string: template.replacingOccurrences(of: "%s", with: query)) ?? home
+    }
+
+    func addBookmark() {
+        guard let url = selected?.url?.absoluteString, !bookmarks.contains(url) else { return }
+        bookmarks.append(url)
+        persistBookmarks()
+    }
+
+    func removeBookmark(_ url: String) {
+        bookmarks.removeAll { $0 == url }
+        persistBookmarks()
+    }
+
+    @MainActor
+    func clearBrowsingData() async {
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        await WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast)
+        UserDefaults.standard.removeObject(forKey: sessionKey)
+    }
+
+    func saveNow() { persistSession() }
+
+    private func persistSession() {
+        let saved = tabs.compactMap { tab -> SavedTab? in
+            guard !tab.temporary, let url = tab.url else { return nil }
+            return SavedTab(url: url.absoluteString)
         }
-        chromeWebView.evaluateJavaScript("window.orbit && window.orbit.\(function)(\(id),\(json))")
+        if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: sessionKey) }
     }
 
-    private func sendOpen(url: URL) {
-        chromeWebView.evaluateJavaScript("window.orbit && window.orbit.open(\(javascriptString(url.absoluteString)))")
+    private func persistBookmarks() { UserDefaults.standard.set(bookmarks, forKey: bookmarkKey) }
+
+    private func persistSettings() {
+        let settings = ["name": name, "theme": theme, "accent": accent, "engine": engine, "customEngine": customEngine]
+        if let data = try? JSONEncoder().encode(settings) { UserDefaults.standard.set(data, forKey: settingsKey) }
+    }
+
+    private func open(_ url: URL) {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { openExternal(url); return }
+        newTab(url: url, temporary: false)
     }
 
     private func openExternal(_ url: URL) {
         DispatchQueue.main.async { UIApplication.shared.open(url) }
     }
-
-    private func isWebURL(_ url: URL) -> Bool {
-        ["http", "https"].contains(url.scheme?.lowercased() ?? "") || url.absoluteString == "about:blank"
-    }
-
-    private func intValue(_ value: Any?) -> Int? {
-        if let number = value as? Int { return number }
-        if let number = value as? Double { return Int(number) }
-        if let number = value as? NSNumber { return number.intValue }
-        return nil
-    }
-
-    private func doubleValue(_ value: Any?) -> Double {
-        if let number = value as? Double { return number }
-        if let number = value as? Int { return Double(number) }
-        if let number = value as? NSNumber { return number.doubleValue }
-        return 0
-    }
-
-    private func javascriptString(_ value: String) -> String {
-        if let data = try? JSONEncoder().encode(value), let text = String(data: data, encoding: .utf8) { return text }
-        return "\"\""
-    }
-
-    private func javascriptSafeJSON(_ value: String) -> String {
-        value.replacingOccurrences(of: "</", with: "<\\/")
-    }
 }
 
-final class OrbitChromeMessageHandler: NSObject, WKScriptMessageHandler {
-    weak var store: BrowserStore?
-
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "orbitChrome", let body = message.body as? String else { return }
-        store?.handleChromeMessage(body)
-    }
-}
-
-final class OrbitPageMessageHandler: NSObject, WKScriptMessageHandler {
-    weak var store: BrowserStore?
-
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "orbitPage", let webView = message.webView, let body = message.body as? String else { return }
-        store?.handlePageMessage(webView: webView, body: body)
+extension Color {
+    init?(hex: String) {
+        var value = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasPrefix("#") { value.removeFirst() }
+        guard value.count == 6, let rgb = UInt64(value, radix: 16) else { return nil }
+        self.init(red: Double((rgb >> 16) & 0xff) / 255, green: Double((rgb >> 8) & 0xff) / 255, blue: Double(rgb & 0xff) / 255)
     }
 }

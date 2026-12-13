@@ -1,13 +1,39 @@
 # Orbit Mobile
 
-The mobile apps are native shells around the same Orbit interface used by the desktop app. Android uses `WebView`; iOS uses `WKWebView`. The shared `ui/index.html` chrome renders tabs, settings, onboarding, the homepage, and loading states, while each open page is a native webview positioned inside the interface's content area.
+Orbit Mobile uses native Android and iOS browser shells with the Orbit visual system: the ink/dusk/lift/mist palette, orbit logo, animated loading feel, tab pills, bottom toolbar, homepage shortcuts, and mobile-safe layouts.
 
-Both apps support:
+## Android
 
-- The desktop Orbit tab strip, toolbar, homepage, welcome flow, settings, themes, search engines, and loading animation
-- Multiple pages with titles, favicons, back/forward/reload, and session-safe navigation
-- URL-or-search omnibox behaviour driven by the shared desktop settings
-- Native page lifecycle events for loading, metadata, popups, downloads, and file choosers
-- Platform back navigation and safe-area-aware layout
+- Java + `WebView`
+- Top tab strip with close buttons and private tabs
+- Bottom navigation toolbar with back, forward, reload, omnibox, and menu
+- Orbit homepage with animated logo, greeting, search, and shortcut tiles
+- Bookmarks, share, find-in-page, desktop-site mode, downloads, uploads, and session restore
 
-They do not claim to bypass platform sandboxing, tracking restrictions, or web-site access controls.
+Build with Android Studio or Gradle:
+
+```sh
+cd mobile/android
+gradle :app:assembleDebug
+```
+
+Requires JDK 17 and Android SDK 35.
+
+## iOS
+
+- SwiftUI + `WKWebView`
+- Liquid Glass controls on iOS 26 with material fallbacks on earlier versions
+- Top tab pills and bottom glass toolbar
+- Orbit homepage with animated logo, greeting, search, and shortcut tiles
+- Settings for theme, accent, search engine, and greeting name
+- Bookmarks, share, find-in-page, desktop-site mode, private tabs, and session restore
+
+Generate the Xcode project on macOS:
+
+```sh
+cd mobile/ios
+xcodegen generate
+open OrbitMobile.xcodeproj
+```
+
+The GitHub Actions workflow builds an unsigned IPA for sideloading.
