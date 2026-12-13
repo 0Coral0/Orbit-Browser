@@ -1,0 +1,18 @@
+name: OrbitMobile
+options:
+  bundleIdPrefix: app.orbit
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  OrbitMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.orbit.browser
+        PRODUCT_NAME: Orbit
+        SWIFT_VERSION: "5.9"
+        INFOPLIST_FILE: Sources/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"

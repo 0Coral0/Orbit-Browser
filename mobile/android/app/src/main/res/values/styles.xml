@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_title">%1$s  ×</string>
+    <style name="Theme.Orbit" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#7C8CFF</item>
+        <item name="android:navigationBarColor">#141A3A</item>
+        <item name="android:statusBarColor">#141A3A</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

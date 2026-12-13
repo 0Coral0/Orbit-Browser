@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Orbit</title>
+<style>
+:root{--ink:#141a3a;--dusk:#232b5c;--lift:#303a78;--mist:#e8ebff;--dim:#9aa3d6;--ring:#7c8cff;--sun:#ffb347;--tile:54px;--tabw:210px;--rtab:10px;--rin:16px;--rin2:24px;--logo:none}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--ink);color:var(--mist);font:14px "Segoe UI Variable","Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+body{display:flex;flex-direction:column}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+
+/* heights here must match TOP (88px) in src/main.rs: 40 + 46 + 2 */
+#tabs{height:40px;flex:none;display:flex;align-items:flex-end;gap:4px;padding:0 0 0 10px}
+.tab{display:flex;align-items:center;gap:8px;width:var(--tabw);min-width:60px;height:34px;padding:0 8px 0 12px;border-radius:var(--rtab) var(--rtab) 0 0;color:var(--dim);cursor:default;flex:0 1 var(--tabw);animation:tabIn .28s cubic-bezier(.2,.9,.3,1.2);transition:background .2s,color .2s,flex-basis .2s,opacity .18s,transform .18s}
+.tab.out{opacity:0;transform:translateY(8px) scale(.9);flex-basis:0;min-width:0;width:0;padding:0;pointer-events:none}
+.tab:hover{background:var(--dusk)}
+.tab.on{background:var(--dusk);color:var(--mist)}
+.tab .ico{width:16px;height:16px;flex:none;border-radius:4px;border:2px solid transparent;background:var(--logo) center/contain no-repeat border-box}
+.tab.loading .ico{border-radius:50%;border-color:var(--lift);border-top-color:var(--sun);border-right-color:var(--ring);background-image:none!important;animation:spin .7s linear infinite}
+.tab .t{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tab .x{width:20px;height:20px;border-radius:50%;line-height:20px;text-align:center;color:var(--dim)}
+.tab .x:hover{background:var(--lift);color:var(--mist)}
+#add{transition:background .2s,transform .25s;width:30px;height:30px;margin-bottom:2px;border-radius:50%;font-size:18px;color:var(--dim)}
+#add:hover{background:var(--dusk);color:var(--mist);transform:rotate(90deg)}
+/* the tab strip doubles as the window title bar */
+#drag{flex:1;min-width:48px;align-self:stretch}
+#winctl{display:flex;align-self:stretch}
+.wc{width:46px;display:grid;place-items:center;color:var(--mist);transition:background .15s}
+.wc:hover{background:var(--dusk)}
+#wclose:hover{background:#e5484d;color:#fff}
+.ir{display:none}
+body.max .ir{display:block}
+body.max .im{display:none}
+.rz{position:fixed;z-index:99}
+.rz[data-d=n]{top:0;left:8px;right:8px;height:4px;cursor:ns-resize}
+.rz[data-d=s]{bottom:0;left:8px;right:8px;height:4px;cursor:ns-resize}
+.rz[data-d=e]{right:0;top:8px;bottom:8px;width:4px;cursor:ew-resize}
+.rz[data-d=w]{left:0;top:8px;bottom:8px;width:4px;cursor:ew-resize}
+.rz[data-d=ne]{top:0;right:0;width:8px;height:8px;cursor:nesw-resize}
+.rz[data-d=nw]{top:0;left:0;width:8px;height:8px;cursor:nwse-resize}
+.rz[data-d=se]{bottom:0;right:0;width:8px;height:8px;cursor:nwse-resize}
+.rz[data-d=sw]{bottom:0;left:0;width:8px;height:8px;cursor:nesw-resize}
+body.max .rz{display:none}
+
+#bar{height:46px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--dusk)}
+.nav{transition:background .2s,transform .12s,opacity .2s;width:32px;height:32px;border-radius:50%;font-size:16px}
+.nav:active:not(:disabled){transform:scale(.85)}
+#rel:active{transform:rotate(180deg) scale(.85)}
+#set:hover{transform:rotate(60deg)}
+.nav:hover:not(:disabled){background:var(--lift)}
+.nav:disabled{opacity:.3;cursor:default}
+#addrwrap{flex:1;position:relative;display:flex}
+#addr{width:100%;height:32px;border-radius:var(--rin);border:1px solid transparent;background:var(--ink);color:var(--mist);padding:0 46px 0 16px;font:inherit;user-select:text;transition:border-color .2s,box-shadow .25s}
+#addr:focus{border-color:var(--ring);outline:0;box-shadow:0 0 0 4px color-mix(in srgb,var(--ring) 25%,transparent)}
+#load{position:absolute;right:11px;top:50%;width:24px;height:24px;margin-top:-12px;opacity:0;transform:scale(.3) rotate(-90deg);transition:opacity .25s,transform .4s cubic-bezier(.2,.9,.3,1.3);pointer-events:none}
+#load i{position:absolute;inset:0;border:1px solid var(--lift);border-radius:50%}
+#load i::after{content:"";position:absolute;border-radius:50%;box-shadow:0 0 8px currentColor}
+#load .o1{animation:spin 1.1s linear infinite}
+#load .o1::after{top:-3px;left:calc(50% - 3px);width:6px;height:6px;background:var(--sun);color:var(--sun)}
+#load .o2{inset:6px;animation:spin .7s linear infinite reverse}
+#load .o2::after{top:-2.5px;left:calc(50% - 2.5px);width:5px;height:5px;background:var(--ring);color:var(--ring)}
+#load b{position:absolute;left:10px;top:10px;width:4px;height:4px;border-radius:50%;background:var(--mist);animation:beat .9s ease-in-out infinite}
+body.loading #load{opacity:1;transform:none}
+body.loading #addr{border-color:color-mix(in srgb,var(--ring) 45%,transparent);animation:breathe 1.6s ease-in-out infinite}
+body.loading #prog{animation:sweep 1.2s linear infinite;background-size:200% 100%;background-image:linear-gradient(90deg,var(--ring),var(--sun),var(--ring))}
+#prog{height:2px;flex:none;background:linear-gradient(90deg,var(--ring),var(--sun));box-shadow:0 0 10px var(--sun);width:0;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+
+#view{flex:1;position:relative;background:var(--ink);overflow:hidden}
+
+/* ---------- homepage ---------- */
+#home{position:absolute;inset:0;z-index:5;overflow:hidden;background:radial-gradient(circle at 50% 42%,var(--dusk),var(--ink) 70%);display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+#home.show{display:flex}
+#hsearch{width:min(520px,80vw);height:48px;border-radius:var(--rin2);border:1px solid var(--lift);background:var(--ink);color:var(--mist);padding:0 22px;font:inherit;font-size:16px;user-select:text;transition:border-color .25s,box-shadow .25s,transform .25s}
+#hsearch:focus{border-color:var(--sun);outline:0;box-shadow:0 0 0 6px color-mix(in srgb,var(--sun) 15%,transparent),0 0 40px color-mix(in srgb,var(--ring) 35%,transparent);transform:scale(1.03)}
+#home::before,#home::after{content:"";position:absolute;inset:0;pointer-events:none;
+ background-image:radial-gradient(1.5px 1.5px at 12% 22%,var(--mist),transparent),radial-gradient(1px 1px at 28% 68%,var(--dim),transparent),radial-gradient(1.5px 1.5px at 44% 14%,var(--mist),transparent),radial-gradient(1px 1px at 63% 80%,var(--mist),transparent),radial-gradient(1.5px 1.5px at 78% 30%,var(--dim),transparent),radial-gradient(1px 1px at 90% 62%,var(--mist),transparent),radial-gradient(1px 1px at 6% 86%,var(--dim),transparent),radial-gradient(1.5px 1.5px at 54% 48%,var(--ring),transparent)}
+#home::after{transform:scale(1.35) rotate(25deg)}
+#home.show::before{animation:twinkle 4s ease-in-out infinite}
+#home.show::after{animation:twinkle 6s ease-in-out infinite -2s}
+#home::before{translate:calc(var(--mx,0)*-14px) calc(var(--my,0)*-14px)}
+#home::after{translate:calc(var(--mx,0)*-28px) calc(var(--my,0)*-28px)}
+#hsearch{position:relative;z-index:1}
+#home.show #hsearch{animation:rise .7s .6s cubic-bezier(.2,.9,.3,1) both}
+.homelogo{width:150px;height:150px;overflow:visible;position:relative;z-index:1;margin-bottom:-6px}
+.homelogo .lp{fill:none;stroke:var(--mist);stroke-width:8}
+.homelogo .lpg{transform-box:fill-box;transform-origin:center}
+.homelogo .lo{fill:none;stroke:var(--ring);stroke-width:8;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0}
+.homelogo .ld{fill:var(--sun);filter:drop-shadow(0 0 6px var(--sun))}
+#home.show .homelogo{animation:pop .9s cubic-bezier(.2,.9,.3,1.1) both,float 6s ease-in-out 1s infinite}
+#home.show .homelogo .lo{animation:draw 1.5s .25s cubic-bezier(.3,.7,.2,1) backwards}
+#home.show .homelogo .mg{animation:fadeIn .5s 1.3s backwards}
+#home.show .homelogo .lpg{animation:planetGlow 4.5s ease-in-out infinite}
+.hello{text-align:center;position:relative;z-index:1}
+.hello h1{font-size:30px;font-weight:600;letter-spacing:.01em}
+.hello p{color:var(--dim);margin-top:4px}
+#home.show .hello{animation:rise .7s .45s cubic-bezier(.2,.9,.3,1) both}
+.sbox{display:flex;flex-direction:column;align-items:center;gap:8px;position:relative;z-index:1}
+.sbox small{color:var(--dim);opacity:0;transform:translateY(-4px);transition:opacity .3s,transform .3s}
+.sbox:focus-within small{opacity:1;transform:none}
+#picks,#recent{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;max-width:760px;position:relative;z-index:1}
+#recent{gap:10px}
+#recent:empty{display:none}
+.pick{display:flex;flex-direction:column;align-items:center;gap:8px;width:calc(var(--tile) + 26px);color:var(--dim);font-size:12.5px;transition:color .2s,transform .3s cubic-bezier(.2,.9,.3,1.4)}
+.ti{position:relative;width:var(--tile);height:var(--tile);border-radius:calc(var(--tile)*.3);display:grid;place-items:center;overflow:hidden;background:color-mix(in srgb,var(--mist) 9%,transparent);border:1px solid color-mix(in srgb,var(--mist) 14%,transparent);transition:box-shadow .3s,transform .3s}
+.ti b{font-size:calc(var(--tile)*.4);font-weight:700;color:var(--mist)}
+.ti img{position:absolute;width:62%;height:62%;object-fit:contain}
+.ti.ok b{display:none}
+.pick:hover{color:var(--mist);transform:translateY(-6px)}
+.pick:hover .ti{box-shadow:0 0 30px 2px var(--c);transform:scale(1.1)}
+#home.show .pick{animation:rise .6s calc(.75s + var(--i)*.06s) cubic-bezier(.2,.9,.3,1) backwards}
+.chip{display:flex;align-items:center;gap:8px;height:30px;padding:0 14px 0 6px;border-radius:15px;background:var(--dusk);border:1px solid var(--lift);color:var(--mist);font-size:12.5px;transition:background .2s,transform .2s}
+.chip:hover{background:var(--lift);transform:translateY(-2px)}
+.chip i{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:700;color:var(--ink);background:var(--ring)}
+#home.show #recent{animation:rise .6s 1.2s cubic-bezier(.2,.9,.3,1) backwards}
+@media (max-height:650px){#recent{display:none}.homelogo{width:90px;height:90px}}
+body.no-stars #home::before,body.no-stars #home::after{display:none}
+body.no-logo .homelogo{display:none}
+body.no-greet .hello h1,body.no-date .hello p{display:none}
+
+/* ---------- loading: a solar system that checks planets until it finds yours ---------- */
+#loading{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 50%,var(--dusk),var(--ink) 75%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s,visibility .35s}
+body.finding #loading{opacity:1;visibility:visible;transition-delay:.12s}
+#solar{position:relative;width:360px;height:360px;flex:none;scale:.85}
+#solar .orb{position:absolute;left:50%;top:50%;border:1px solid color-mix(in srgb,var(--dim) 32%,transparent);border-radius:50%;transform:translate(-50%,-50%)}
+#solar .sun{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(circle,#fff3d6,var(--sun));box-shadow:0 0 40px 8px color-mix(in srgb,var(--sun) 50%,transparent);animation:beat 1.4s ease-in-out infinite}
+#solar .pl{position:absolute;left:0;top:0;border-radius:50%}
+#reticle{position:absolute;left:0;top:0;z-index:2;width:40px;height:40px;margin:-20px 0 0 -20px;border:2px dashed var(--sun);border-radius:50%;box-shadow:0 0 14px color-mix(in srgb,var(--sun) 50%,transparent);pointer-events:none;animation:spin 3s linear infinite;transition:box-shadow .2s}
+#reticle.hold{border-style:solid;box-shadow:0 0 22px 4px color-mix(in srgb,var(--sun) 70%,transparent)}
+#solar .pick{animation:pulse 1s ease-in-out infinite}
+#solar .born{animation:spawn .5s ease-out both}
+#fcard{display:flex;align-items:center;gap:12px;min-width:270px;padding:10px 18px 10px 12px;border-radius:16px;background:var(--dusk);border:1px solid var(--lift);opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s,border-color .25s,box-shadow .25s}
+#fcard.on{opacity:1;transform:none}
+#fcard.found{border-color:var(--sun);box-shadow:0 0 30px color-mix(in srgb,var(--sun) 35%,transparent)}
+#fdot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:var(--ink);flex:none;background:var(--ring)}
+#fcard strong{display:block;font-size:15px}
+#fcard small{color:var(--dim)}
+#fcard.found small{color:var(--sun)}
+#loading p{font-size:19px;font-weight:600;letter-spacing:.03em;animation:glow 2.4s ease-in-out infinite}
+.dots{display:inline-block;width:1.4em;text-align:left}
+.dots::after{content:"";animation:dots 1.4s linear infinite}
+
+/* ---------- settings + setup panel ---------- */
+#panel{position:absolute;inset:0;z-index:30;display:none;background:var(--ink);overflow:hidden;user-select:text}
+#panel.show{display:block;animation:fadeIn .25s both}
+.pwrap{display:grid;grid-template-columns:210px 1fr;height:100%}
+.pnav{padding:20px 12px;background:var(--dusk);display:flex;flex-direction:column;gap:4px;overflow:auto}
+.pnav h2{font-size:18px;padding:4px 12px 14px}
+.ni{text-align:left;padding:9px 12px;border-radius:10px;color:var(--dim);transition:background .2s,color .2s}
+.ni:hover{background:var(--lift);color:var(--mist)}
+.ni.on{background:var(--ring);color:var(--ink);font-weight:600}
+.grow{flex:1}
+.pbody{overflow:auto;padding:28px 40px 60px}
+.sec{max-width:660px;margin:0 auto}
+.sec h3{font-size:22px;margin-bottom:6px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:13px 0;border-bottom:1px solid color-mix(in srgb,var(--dim) 18%,transparent)}
+.row.col{flex-direction:column;align-items:stretch;gap:12px}
+.row .lab strong{display:block;font-weight:600}
+.row .lab small{color:var(--dim)}
+.ctl{display:flex;align-items:center;gap:8px;flex:none}
+.seg{display:flex;background:var(--ink);border-radius:999px;padding:3px;gap:2px;border:1px solid var(--lift)}
+.seg button{padding:5px 13px;border-radius:999px;color:var(--dim);white-space:nowrap;transition:background .2s,color .2s}
+.seg button:hover{color:var(--mist)}
+.seg button.on{background:var(--ring);color:var(--ink);font-weight:600}
+.tg{position:relative;width:42px;height:24px;flex:none}
+.tg input{opacity:0;position:absolute;inset:0;cursor:pointer;z-index:1;margin:0}
+.tg i{position:absolute;inset:0;border-radius:12px;background:var(--lift);transition:background .2s}
+.tg i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--mist);transition:transform .2s,background .2s}
+.tg input:checked+i{background:var(--ring)}
+.tg input:checked+i::after{transform:translateX(18px);background:var(--ink)}
+.tx{background:var(--ink);border:1px solid var(--lift);color:var(--mist);border-radius:10px;padding:8px 12px;font:inherit;min-width:230px}
+.tx:focus{outline:0;border-color:var(--ring)}
+select.tx option{background:var(--dusk);color:var(--mist)}
+input[type=color]{width:44px;height:30px;border:1px solid var(--lift);border-radius:8px;background:var(--ink);padding:2px;cursor:pointer}
+.btn{padding:8px 16px;border-radius:999px;background:var(--lift);color:var(--mist);transition:filter .2s,opacity .2s}
+.btn:hover:not(:disabled){filter:brightness(1.2)}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.pri{background:var(--ring);color:var(--ink);font-weight:600}
+.btn.bad{background:#8a2535;color:#fff}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:12px 0}
+.th{border-radius:14px;padding:12px;border:2px solid transparent;text-align:left;font-weight:600;transition:transform .2s}
+.th:hover{transform:translateY(-3px)}
+.th .sw{display:flex;gap:5px;margin-bottom:10px}
+.th .sw i{width:16px;height:16px;border-radius:50%}
+.cats{display:flex;flex-wrap:wrap;gap:8px}
+.cat{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;border-radius:14px;border:1px solid var(--lift);background:var(--ink);transition:border-color .2s,background .2s}
+.cat .ti{width:28px;height:28px;border-radius:8px}
+.cat .ti b{font-size:12px}
+.cat.on{border-color:var(--ring);background:var(--lift)}
+.cus{display:flex;align-items:center;gap:6px;padding:5px 6px 5px 12px;border-radius:14px;background:var(--lift)}
+.cus button{width:20px;height:20px;border-radius:50%}
+.cus button:hover{background:var(--ink)}
+.addrow{display:flex;gap:8px;flex-wrap:wrap}
+.addrow .tx{min-width:0;flex:1}
+.scard{width:min(700px,92%);max-height:94%;overflow:auto;background:var(--dusk);border:1px solid var(--lift);border-radius:24px;padding:28px 34px;animation:pop .5s cubic-bezier(.2,.9,.3,1.1) both}
+#panel.setup .pwrap{display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,var(--dusk),var(--ink) 70%)}
+.scard h2{font-size:26px;text-align:center}
+.scard .sub{color:var(--dim);text-align:center;margin:6px 0 14px}
+.sl{width:84px;height:84px;margin:0 auto 8px;background:var(--logo) center/contain no-repeat;animation:float 6s ease-in-out infinite}
+.sdots{display:flex;gap:6px;justify-content:center;margin-bottom:14px}
+.sdots i{width:8px;height:8px;border-radius:50%;background:var(--lift);transition:background .2s,width .2s}
+.sdots i.on{background:var(--sun);width:22px;border-radius:4px}
+.srow{display:flex;justify-content:space-between;gap:10px;margin-top:20px}
+
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes twinkle{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes glow{0%,100%{text-shadow:0 0 0 transparent}50%{text-shadow:0 0 24px color-mix(in srgb,var(--sun) 55%,transparent)}}
+@keyframes tabIn{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes beat{0%,100%{transform:scale(.6);opacity:.6}50%{transform:scale(1.5);opacity:1}}
+@keyframes breathe{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--ring) 20%,transparent)}}
+@keyframes sweep{to{background-position:-200% 0}}
+@keyframes pulse{0%,100%{scale:1}50%{scale:1.8}}
+@keyframes spawn{from{opacity:0;scale:0}to{opacity:1;scale:1}}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+@keyframes draw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes float{50%{translate:0 -7px}}
+@keyframes planetGlow{0%,100%{filter:drop-shadow(0 0 0 transparent);scale:1}50%{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--mist) 70%,transparent));scale:1.04}}
+/* ---------- welcome page (onboarding) ---------- */
+@property --ink{syntax:'<color>';inherits:true;initial-value:#141a3a}
+@property --dusk{syntax:'<color>';inherits:true;initial-value:#232b5c}
+@property --lift{syntax:'<color>';inherits:true;initial-value:#303a78}
+@property --mist{syntax:'<color>';inherits:true;initial-value:#e8ebff}
+@property --dim{syntax:'<color>';inherits:true;initial-value:#9aa3d6}
+@property --ring{syntax:'<color>';inherits:true;initial-value:#7c8cff}
+@property --sun{syntax:'<color>';inherits:true;initial-value:#ffb347}
+:root{transition:--ink .6s,--dusk .6s,--lift .6s,--mist .6s,--dim .6s,--ring .6s,--sun .6s}
+#welcome{position:absolute;inset:0;z-index:25;display:none;overflow:hidden;background:radial-gradient(circle at 50% 38%,var(--dusk),var(--ink) 74%);user-select:text}
+#welcome.show{display:block}
+#wcanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wstage{position:absolute;left:0;right:0;top:0;bottom:122px;display:flex;align-items:center;justify-content:center;padding:18px}
+.wslide{width:min(780px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:8px}
+.wslide::-webkit-scrollbar{width:0}
+.wslide.in>*{animation:wIn .6s calc(var(--k,0)*75ms) cubic-bezier(.2,.9,.3,1) backwards}
+.wslide.out{animation:wOut .26s ease-in forwards}
+.wh{font-size:32px;font-weight:700}
+.wsub{color:var(--dim);max-width:520px;font-size:15px}
+.wtitle{font-size:44px;font-weight:700;letter-spacing:.01em}
+.wtitle span{display:inline-block;animation:letter .7s calc(var(--n)*45ms + 250ms) cubic-bezier(.2,.9,.3,1.4) backwards}
+.wlogo .homelogo{width:190px;height:190px;margin:0;animation:pop 1s cubic-bezier(.2,.9,.3,1.1) both,float 6s ease-in-out 1s infinite}
+.wlogo.big .homelogo{width:140px;height:140px}
+.wlogo .lo{animation:draw 1.5s .3s cubic-bezier(.3,.7,.2,1) backwards}
+.wlogo .mg{animation:fadeIn .5s 1.4s backwards}
+.wlogo .lpg{animation:planetGlow 4.5s ease-in-out infinite}
+.wtx{width:min(420px,90%);height:48px;border-radius:var(--rin2);border:1px solid var(--lift);background:var(--ink);color:var(--mist);padding:0 20px;font:inherit;font-size:17px;text-align:center;user-select:text;transition:border-color .25s,box-shadow .25s,transform .25s}
+.wtx:focus{outline:0;border-color:var(--sun);box-shadow:0 0 0 6px color-mix(in srgb,var(--sun) 15%,transparent),0 0 40px color-mix(in srgb,var(--ring) 35%,transparent);transform:scale(1.03)}
+.wnice{height:22px;color:var(--sun);font-weight:600}
+.popin{display:inline-block;animation:pop .5s cubic-bezier(.2,.9,.3,1.3) both}
+.whint{color:var(--dim)}
+.wrow{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap}
+.wrow>span{color:var(--dim);min-width:110px;text-align:right}
+.wthemes,.wgrid{display:grid;gap:12px;width:100%}
+.wthemes{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}
+.wgrid{grid-template-columns:repeat(auto-fill,minmax(122px,1fr))}
+.wth{border-radius:18px;padding:10px;border:2px solid transparent;background:var(--b);color:var(--m);font-weight:600;transition:transform .25s cubic-bezier(.2,.9,.3,1.4),border-color .2s,box-shadow .3s}
+.wth:hover{transform:translateY(-5px) scale(1.03)}
+.wth.on{border-color:var(--s);box-shadow:0 0 26px -4px var(--s)}
+.mini{display:block;height:54px;border-radius:9px;background:var(--a);position:relative;overflow:hidden;margin-bottom:8px}
+.mini i:first-child{position:absolute;left:0;right:0;top:0;height:12px;background:var(--b)}
+.mini i:nth-child(2){position:absolute;left:9px;top:24px;width:14px;height:14px;border-radius:50%;background:var(--r)}
+.mini b{position:absolute;right:10px;bottom:9px;width:9px;height:9px;border-radius:50%;background:var(--s)}
+.swatches{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.swt{width:30px;height:30px;border-radius:50%;border:2px solid transparent;transition:transform .2s cubic-bezier(.2,.9,.3,1.4),border-color .2s}
+.swt:hover{transform:scale(1.15)}
+.swt.on{border-color:var(--mist);transform:scale(1.22)}
+.swt.auto{width:auto;padding:0 14px;border-radius:15px;background:var(--lift);color:var(--mist);font-size:12.5px}
+.wcard{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 8px;border-radius:18px;border:2px solid var(--lift);background:color-mix(in srgb,var(--dusk) 70%,transparent);transition:transform .25s cubic-bezier(.2,.9,.3,1.4),border-color .2s,box-shadow .3s,background .2s}
+.wcard:hover{transform:translateY(-4px)}
+.wcard.on{border-color:var(--sun);box-shadow:0 0 28px -4px var(--sun);background:var(--lift)}
+.wcard .ti{width:50px;height:50px}
+.wcard strong{font-size:13px}
+.chk{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:50%;background:var(--sun);color:var(--ink);font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center;transform:scale(0);transition:transform .3s cubic-bezier(.2,.9,.3,1.6)}
+.wcard.on .chk{transform:scale(1)}
+.wslide.in .wcard,.wslide.in .wth{animation:wPop .5s calc(var(--n)*45ms + 300ms) cubic-bezier(.2,.9,.3,1.3) backwards}
+.wslide.in .wchips span{animation:wPop .5s calc(var(--n)*70ms + 400ms) cubic-bezier(.2,.9,.3,1.3) backwards}
+.wchips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.wchips span{padding:6px 14px;border-radius:999px;background:var(--lift);font-size:13px}
+.wdemo{position:relative;width:180px;height:180px;flex:none}
+.wdemo.off{opacity:.3}
+.wdemo i{position:absolute;inset:0;border:1px solid color-mix(in srgb,var(--dim) 35%,transparent);border-radius:50%;animation:spin calc(var(--sp)*9s) linear infinite}
+.wdemo .d2{inset:24px;animation-duration:calc(var(--sp)*6s);animation-direction:reverse}
+.wdemo .d3{inset:48px;animation-duration:calc(var(--sp)*4s)}
+.wdemo i::after{content:"";position:absolute;top:-5px;left:calc(50% - 5px);width:10px;height:10px;border-radius:50%;background:var(--ring);box-shadow:0 0 10px var(--ring)}
+.wdemo .d2::after{background:var(--sun);box-shadow:0 0 10px var(--sun)}
+.wdemo .d3::after{background:var(--mist);box-shadow:0 0 10px var(--mist)}
+.wdemo b{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px;border-radius:50%;background:radial-gradient(circle,#fff3d6,var(--sun));box-shadow:0 0 30px 6px color-mix(in srgb,var(--sun) 50%,transparent);animation:beat calc(var(--sp)*1.4s) ease-in-out infinite}
+.wdemo .scan{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;border:2px dashed var(--sun);border-radius:50%;animation:scanhop calc(var(--sp)*6s) ease-in-out infinite}
+.wgo{position:relative;padding:16px 46px;border-radius:999px;font-size:18px;font-weight:700;color:var(--ink);background:linear-gradient(90deg,var(--ring),var(--sun));box-shadow:0 0 30px color-mix(in srgb,var(--sun) 45%,transparent);transition:transform .2s}
+.wgo:hover{transform:scale(1.07)}
+.wslide.in .wgo{animation:wIn .6s calc(var(--k,0)*75ms) cubic-bezier(.2,.9,.3,1) backwards,goPulse 2.2s ease-in-out 1s infinite}
+.wslide.static .wgo{animation:goPulse 2.2s ease-in-out infinite}
+.wfoot{position:absolute;left:0;right:0;bottom:0;height:122px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.wtrack{display:flex;align-items:flex-start}
+.wdot{display:flex;flex-direction:column;align-items:center;gap:6px;width:82px;position:relative;color:var(--dim);font-size:11.5px}
+.wdot:disabled{cursor:default;opacity:.55}
+.wdot i{position:relative;z-index:1;width:28px;height:28px;display:grid;place-items:center;color:var(--dim);border-radius:50%;background:var(--lift);border:2px solid var(--lift);transition:background .3s,box-shadow .3s,border-color .3s,color .3s}
+.wdot::before{content:"";position:absolute;top:13px;right:50%;width:100%;height:2px;background:var(--lift);transition:background .4s}
+.wdot:first-child::before{display:none}
+.wdot.done i{background:var(--ring);border-color:var(--ring);color:var(--ink);box-shadow:0 0 10px var(--ring)}
+.wdot.done::before,.wdot.cur::before{background:var(--ring)}
+.wdot.cur{color:var(--mist)}
+.wdot.cur i{background:var(--sun);border-color:var(--sun);color:var(--ink);box-shadow:0 0 12px var(--sun)}
+.wdot.cur i::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px dashed var(--sun);animation:spin 4s linear infinite}
+.wnav{display:flex;gap:10px;min-height:36px}
+.flash{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 45%,#fff 0,var(--sun) 35%,transparent 70%)}
+#welcome.lift .wstage{animation:liftOut 1s ease-in forwards}
+#welcome.lift .wfoot{opacity:0;transition:opacity .3s}
+#welcome.lift .flash{animation:flash 1.6s ease-in forwards}
+@keyframes wIn{from{opacity:0;transform:translateX(calc(var(--dir,1)*50px)) scale(.96)}to{opacity:1;transform:none}}
+@keyframes wOut{to{opacity:0;transform:translateX(calc(var(--dir,1)*-60px)) scale(.96)}}
+@keyframes wPop{from{opacity:0;transform:translateY(18px) scale(.8)}to{opacity:1;transform:none}}
+@keyframes letter{from{opacity:0;transform:translateY(34px) rotate(10deg) scale(.6)}to{opacity:1;transform:none}}
+@keyframes goPulse{50%{box-shadow:0 0 56px 8px color-mix(in srgb,var(--sun) 60%,transparent)}}
+@keyframes scanhop{0%,100%{translate:0 -90px}25%{translate:78px -45px}50%{translate:0 90px}75%{translate:-78px 45px}}
+@keyframes liftOut{to{transform:translateY(-120px) scale(1.6);opacity:0;filter:blur(6px)}}
+@keyframes flash{0%,35%{opacity:0}65%{opacity:.85}100%{opacity:0}}
+
+/* ---------- extra life ---------- */
+.tab{position:relative}
+.tab.on::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--ring),var(--sun));transform-origin:left;animation:grow .4s cubic-bezier(.2,.9,.3,1) backwards}
+#addrwrap::after{content:"";position:absolute;inset:0;border-radius:var(--rin);background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--mist) 35%,transparent) 50%,transparent 70%);background-size:250% 100%;background-position:150% 0;opacity:0;pointer-events:none}
+#addrwrap.arrive::after{animation:arrive .9s ease-out}
+#hsearch::placeholder{transition:opacity .25s}
+#hsearch.swap::placeholder{opacity:0}
+.shoot{position:absolute;top:14%;left:-8%;width:90px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--mist));opacity:0;rotate:24deg;pointer-events:none}
+.shoot.s2{top:42%;left:20%}
+#home.show .shoot{animation:shoot 9s linear infinite 3s}
+#home.show .shoot.s2{animation-duration:13s;animation-delay:8s}
+body.no-stars .shoot{display:none}
+#home.show .pick .ti{animation:bobt 5s ease-in-out infinite;animation-delay:calc(var(--i)*-.6s)}
+.sec.enter .row{animation:rise .45s calc(var(--n,0)*45ms) cubic-bezier(.2,.9,.3,1) backwards}
+#solar .wave{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;border:2px solid var(--sun);opacity:0;animation:wave 2.6s ease-out infinite}
+#solar .wave.w2{animation-delay:1.3s}
+#solar .spark{position:absolute;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:var(--sun);box-shadow:0 0 8px var(--sun);animation:spark .8s ease-out forwards}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes arrive{0%{opacity:1;background-position:150% 0}100%{opacity:0;background-position:-50% 0}}
+@keyframes shoot{0%{opacity:0;translate:0 0}2%{opacity:1}12%{opacity:0;translate:520px 230px}100%{opacity:0;translate:520px 230px}}
+@keyframes bobt{50%{translate:0 -4px}}
+@keyframes wave{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(11)}}
+@keyframes spark{to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+body.m-calm #home.show .pick .ti,body.m-calm .shoot,body.m-calm .wlogo .homelogo,body.m-calm .wgo,body.m-calm .wdot.cur i::after,body.m-calm #solar .wave{animation:none!important}
+/* ---------- custom icon set ---------- */
+.ic{width:18px;height:18px;flex:none;display:block}
+.ic .a{fill:var(--sun);stroke:none}
+.nav,#add{display:grid;place-items:center}
+.nav .ic{transition:translate .25s cubic-bezier(.2,.9,.3,1.4),rotate .45s cubic-bezier(.2,.9,.3,1.2)}
+#back:hover:not(:disabled) .ic{translate:-2px 0}
+#fwd:hover:not(:disabled) .ic{translate:2px 0}
+#rel:hover .ic{rotate:120deg}
+#set:hover{transform:none}
+.k{fill:var(--dusk);transition:transform .3s cubic-bezier(.2,.9,.3,1.3)}
+.k.k3{stroke:var(--sun)}
+#set:hover .k1{transform:translateX(-5px)}
+#set:hover .k2{transform:translateX(5px)}
+#set:hover .k3{transform:translateX(-4px)}
+.ni{display:flex;align-items:center;gap:10px}
+.ni .ic{width:19px;height:19px}
+.ni:hover .ic{animation:icbump .5s cubic-bezier(.2,.9,.3,1.4)}
+.ni.on .ic .a{fill:var(--ink)}
+.wdot i .ic{width:15px;height:15px}
+.wdot.cur i .ic .a{fill:var(--ink)}
+@keyframes icbump{40%{transform:translateY(-3px) scale(1.15)}}
+/* ---------- gradient look + Zen-style onboarding ---------- */
+@property --g1{syntax:'<color>';inherits:true;initial-value:#141a3a}
+@property --g2{syntax:'<color>';inherits:true;initial-value:#141a3a}
+:root{transition:--ink .6s,--dusk .6s,--lift .6s,--mist .6s,--dim .6s,--ring .6s,--sun .6s,--g1 .6s,--g2 .6s}
+body{background:linear-gradient(135deg,var(--g1),var(--g2))}
+#bar{background:var(--barbg,var(--dusk))}
+body::after{content:"";position:fixed;inset:0;z-index:200;pointer-events:none;opacity:var(--grain,0);mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+#welcome{background:linear-gradient(135deg,var(--g1),var(--g2))}
+#welcome::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--mist) 10%,transparent),transparent 65%);pointer-events:none}
+.blob{position:absolute;width:46vmax;height:46vmax;border-radius:50%;filter:blur(70px);opacity:.3;pointer-events:none;animation:drift 22s ease-in-out infinite alternate}
+.blob.b1{left:-12vmax;top:-14vmax;background:var(--ring)}
+.blob.b2{right:-14vmax;bottom:-16vmax;background:var(--sun);animation-duration:28s;animation-delay:-8s}
+.blob.b3{left:30%;top:35%;width:30vmax;height:30vmax;background:var(--mist);opacity:.12;animation-duration:34s}
+@keyframes drift{to{translate:8vmax 5vmax;scale:1.18}}
+input[type=range]{-webkit-appearance:none;appearance:none;width:240px;height:8px;border-radius:4px;background:var(--lift);outline:0;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--mist);border:4px solid var(--ring);box-shadow:0 2px 10px rgba(0,0,0,.35);transition:transform .15s}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.15)}
+input[type=range].hue{background:linear-gradient(90deg,hsl(0 80% 60%),hsl(60 80% 55%),hsl(120 70% 50%),hsl(180 75% 50%),hsl(240 80% 65%),hsl(300 75% 60%),hsl(360 80% 60%))}
+.orbs{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:6px 0}
+.orb{width:48px;height:48px;border-radius:50%;border:3px solid transparent;box-shadow:0 6px 18px -6px rgba(0,0,0,.5);transition:transform .25s cubic-bezier(.2,.9,.3,1.4),border-color .2s}
+.orb:hover{transform:scale(1.15)}
+.orb.on{border-color:var(--mist);transform:scale(1.2)}
+.wslide.in .orb{animation:wPop .5s calc(var(--n)*40ms + 250ms) cubic-bezier(.2,.9,.3,1.3) backwards}
+.wfeat{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%}
+.wfeat div{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 12px;border-radius:18px;background:color-mix(in srgb,var(--mist) 7%,transparent);border:1px solid color-mix(in srgb,var(--mist) 12%,transparent)}
+.wfeat .ic{width:26px;height:26px;color:var(--ring)}
+.wfeat strong{font-size:14px}
+.wfeat small{color:var(--dim);font-size:12.5px}
+.wslide.in .wfeat div{animation:wPop .5s calc(var(--n)*90ms + 300ms) cubic-bezier(.2,.9,.3,1.3) backwards}
+body.m-calm .blob{animation:none!important}
+/* animation settings: "Calm" stops the endless ambient motion, "Off" stops everything */
+body.m-calm #home::before,body.m-calm #home::after,body.m-calm .homelogo,body.m-calm .homelogo .lpg,body.m-calm #loading p,body.m-calm .sl{animation:none!important}
+body.m-off *,body.m-off *::before,body.m-off *::after{animation:none!important;transition:none!important}
+</style>
+</head>
+<body>
+<div id="tabs"><button id="add" title="New planet (Ctrl+T)" aria-label="New planet">+</button><div id="drag"></div>
+  <div id="winctl">
+    <button class="wc" id="wmin" aria-label="Minimize"><svg width="10" height="10"><path d="M0 5h10" stroke="currentColor"/></svg></button>
+    <button class="wc" id="wmax" aria-label="Maximize"><svg class="im" width="10" height="10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"/></svg><svg class="ir" width="10" height="10"><path d="M2.5 2.5V.5h7v7h-2M.5 2.5h7v7h-7z" fill="none" stroke="currentColor"/></svg></button>
+    <button class="wc" id="wclose" aria-label="Close"><svg width="10" height="10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" fill="none"/></svg></button>
+  </div>
+</div>
+<div id="bar">
+  <button class="nav" id="back" title="Back (Alt+Left)" aria-label="Back">←</button>
+  <button class="nav" id="fwd" title="Forward (Alt+Right)" aria-label="Forward">→</button>
+  <button class="nav" id="rel" title="Reload (Ctrl+R)" aria-label="Reload">⟳</button>
+  <div id="addrwrap">
+    <input id="addr" placeholder="Search or enter address" spellcheck="false" autocomplete="off">
+    <div id="load" aria-hidden="true"><i class="o1"></i><i class="o2"></i><b></b></div>
+  </div>
+  <button class="nav" id="set" title="Settings (Ctrl+,)" aria-label="Settings">⚙</button>
+</div>
+<div id="prog"></div>
+<div id="view">
+  <div id="panel"></div>
+  <div id="welcome">
+    <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+    <canvas id="wcanvas"></canvas>
+    <div class="wstage"><div class="wslide" id="wslide"></div></div>
+    <div class="wfoot"><div class="wtrack" id="wtrack"></div><div class="wnav" id="wnav"></div></div>
+    <div class="flash"></div>
+  </div>
+  <div id="loading" aria-live="polite">
+    <p><span id="lt">Finding your planet</span><span class="dots"></span></p>
+    <div id="solar"><i class="wave"></i><i class="wave w2"></i><div class="sun"></div><div id="reticle"></div></div>
+    <div id="fcard"><span id="fdot"></span><div><strong id="fsite"></strong><small id="fnote"></small></div></div>
+  </div>
+  <div id="home" class="show">
+    <svg class="homelogo" viewBox="0 0 128 128" fill="none" role="img" aria-label="Orbit">
+      <defs>
+        <mask id="oHide" maskUnits="userSpaceOnUse" x="-40" y="-40" width="210" height="210"><rect x="-40" y="-40" width="210" height="210" fill="#fff"/><circle cx="64" cy="64" r="33" fill="#000"/></mask>
+        <mask id="oHideRing" maskUnits="userSpaceOnUse" x="-40" y="-40" width="210" height="210"><rect x="-40" y="-40" width="210" height="210" fill="#fff"/><circle cx="64" cy="64" r="38" fill="#000"/></mask>
+        <mask id="oGap" maskUnits="userSpaceOnUse" x="-40" y="-40" width="210" height="210"><rect x="-40" y="-40" width="210" height="210" fill="#fff"/><g transform="rotate(-38 64 64)"><path d="M11 64A53 19 0 0 0 117 64" fill="none" stroke="#000" stroke-width="17" stroke-linecap="round"/></g></mask>
+      </defs>
+      <!-- far half of the ring, hidden where the planet is in front of it -->
+      <g transform="rotate(-38 64 64)" mask="url(#oHideRing)"><path class="lo" d="M11 64A53 19 0 0 1 117 64" pathLength="100"/></g>
+      <!-- the planet, with a small gap cut where the ring passes in front -->
+      <g class="lpg"><circle class="lp" cx="64" cy="64" r="29" mask="url(#oGap)"/></g>
+      <!-- near half of the ring -->
+      <g transform="rotate(-38 64 64)"><path class="lo" d="M11 64A53 19 0 0 0 117 64" pathLength="100"/></g>
+      <!-- the moon: one copy for the far half of its orbit (behind the planet), one for the near half; they swap at the ends of the orbit -->
+      <g class="mg" transform="rotate(-38 64 64)" mask="url(#oHide)">
+        <circle class="ld" r="7.5" opacity="0"><animateMotion dur="7s" repeatCount="indefinite" path="M117 64A53 19 0 1 1 11 64A53 19 0 1 1 117 64"/><animate attributeName="opacity" values="0;1;1" keyTimes="0;.5;1" calcMode="discrete" dur="7s" repeatCount="indefinite"/></circle>
+      </g>
+      <g class="mg" transform="rotate(-38 64 64)">
+        <circle class="ld" r="7.5"><animateMotion dur="7s" repeatCount="indefinite" path="M117 64A53 19 0 1 1 11 64A53 19 0 1 1 117 64"/><animate attributeName="opacity" values="1;0;0" keyTimes="0;.5;1" calcMode="discrete" dur="7s" repeatCount="indefinite"/></circle>
+      </g>
+    </svg>
+    <i class="shoot"></i><i class="shoot s2"></i>
+    <div class="hello"><h1 id="greet">Hello</h1><p id="hdate"></p></div>
+    <div class="sbox">
+      <input id="hsearch" placeholder="Search the web or type an address" spellcheck="false" autocomplete="off">
+      <small>Press Enter to search, or type a site address</small>
+    </div>
+    <div id="picks"></div>
+    <div id="recent"></div>
+  </div>
+</div>
+<div class="rz" data-d="n"></div><div class="rz" data-d="s"></div><div class="rz" data-d="e"></div><div class="rz" data-d="w"></div><div class="rz" data-d="ne"></div><div class="rz" data-d="nw"></div><div class="rz" data-d="se"></div><div class="rz" data-d="sw"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const send = (o) => window.ipc.postMessage(JSON.stringify(o));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+
+// ---------- Orbit's own icon set: one stroke style, with a small sun-coloured dot as the signature ----------
+const IC = {
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  fwd: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  reload: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4.5v4h-4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  sliders: '<path d="M4 6h16M4 12h16M4 18h16"/><circle class="k k1" cx="15" cy="6" r="2.3"/><circle class="k k2" cx="8.5" cy="12" r="2.3"/><circle class="k k3" cx="16" cy="18" r="2.3"/>',
+  look: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.9 1.8-1.8 0-.5-.2-.9-.5-1.3-.3-.4-.4-1 .1-1.5.4-.4 1-.5 1.6-.5H17a4 4 0 0 0 4-4c0-5-4-9-9-9z"/><circle cx="7.6" cy="11.2" r="1.1"/><circle cx="10.2" cy="7.2" r="1.1"/><circle class="a" cx="15.2" cy="7.6" r="1.5"/>',
+  home: '<path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 10v9a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-9"/><path d="M10 20v-5.5h4V20"/><circle class="a" cx="19" cy="4.8" r="1.5"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.3"/><path d="M15.3 15.3 20 20"/><circle class="a" cx="19" cy="5.5" r="1.5"/>',
+  load: '<circle cx="12" cy="12" r="4.4"/><ellipse cx="12" cy="12" rx="9.5" ry="3.5" transform="rotate(-30 12 12)"/><circle class="a" cx="20.2" cy="7.3" r="1.6"/>',
+  words: '<path d="M5 4.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6.2L8 20.5V16.5H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path d="M7.5 9.2h9M7.5 12.2h5"/><circle class="a" cx="16" cy="12.2" r="1.2"/>',
+  data: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/><circle class="a" cx="17" cy="18" r="1.2"/>',
+  hello: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><circle class="a" cx="18.5" cy="17.5" r="1.6"/>',
+  launch: '<path d="M12 3c3.2 1.9 4.8 5 4.8 8.4L15 14H9l-1.8-2.6C7.2 8 8.8 4.9 12 3z"/><circle cx="12" cy="9.3" r="1.5"/><path d="M9.8 14l-1 3.8 3.2-1.6 3.2 1.6-1-3.8"/><circle class="a" cx="12" cy="20.4" r="1.2"/>'
+};
+const WICONS = ['hello', 'look', 'search', 'home', 'load', 'launch'];
+const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || ''}</svg>`;
+
+// ---------- settings (saved to disk by the Rust side) ----------
+const THEMES = {
+  midnight: { ink: '#141a3a', dusk: '#232b5c', lift: '#303a78', mist: '#e8ebff', dim: '#9aa3d6', ring: '#7c8cff', sun: '#ffb347' },
+  nebula:   { ink: '#1a0f2e', dusk: '#2b1a4d', lift: '#42286e', mist: '#f2e9ff', dim: '#b79fe3', ring: '#c084fc', sun: '#ff9ecb' },
+  aurora:   { ink: '#0a1e25', dusk: '#112f3b', lift: '#1b4a5a', mist: '#e2fbff', dim: '#86b9c4', ring: '#2dd4bf', sun: '#a3e635' },
+  ember:    { ink: '#22110e', dusk: '#391c16', lift: '#59291f', mist: '#fff0e6', dim: '#d1a28f', ring: '#fb7185', sun: '#fbbf24' },
+  daylight: { ink: '#eef1ff', dusk: '#dde3fb', lift: '#c3ccf3', mist: '#171e4d', dim: '#58628f', ring: '#4f63ff', sun: '#f08c00' },
+  mono:     { ink: '#101010', dusk: '#1d1d1d', lift: '#333333', mist: '#f2f2f2', dim: '#9a9a9a', ring: '#d0d0d0', sun: '#ffffff' }
+};
+const THEME_NAMES = { midnight: 'Midnight', nebula: 'Nebula', aurora: 'Aurora', ember: 'Ember', daylight: 'Daylight', mono: 'Mono' };
+const ENGINES = {
+  duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/?q=%s'], google: ['Google', 'https://www.google.com/search?q=%s'],
+  bing: ['Bing', 'https://www.bing.com/search?q=%s'], brave: ['Brave Search', 'https://search.brave.com/search?q=%s'],
+  ecosia: ['Ecosia', 'https://www.ecosia.org/search?q=%s'], startpage: ['Startpage', 'https://www.startpage.com/do/search?q=%s']
+};
+const CATALOG = [['YouTube', 'https://www.youtube.com'], ['Twitch', 'https://www.twitch.tv'], ['Roblox', 'https://www.roblox.com'], ['Reddit', 'https://www.reddit.com'],
+  ['Wikipedia', 'https://www.wikipedia.org'], ['GitHub', 'https://github.com'], ['Spotify', 'https://open.spotify.com'], ['Weather', 'https://weather.com'],
+  ['Google', 'https://www.google.com'], ['Gmail', 'https://mail.google.com'], ['Discord', 'https://discord.com'], ['X', 'https://x.com'],
+  ['Netflix', 'https://www.netflix.com'], ['Amazon', 'https://www.amazon.com'], ['Maps', 'https://www.openstreetmap.org'], ['Pinterest', 'https://www.pinterest.com']];
+const PALETTE = ['#ff7a90', '#c792ff', '#5fd3b0', '#ff9f6e', '#7c8cff', '#6ec8ff', '#9be37a', '#ffd166'];
+const TERMS = {
+  planet: { add: 'New planet', find: 'Finding your planet', found: 'Found your planet!', ask: 'Is this your planet?', no: 'Not it \u2014 moving on\u2026', sub: 'Planet' },
+  tab: { add: 'New tab', find: 'Loading', found: 'Loaded!', ask: 'Is this the page?', no: 'Nope \u2014 next one\u2026', sub: 'Tab' }
+};
+const defaults = () => ({
+  setup: false, name: '', theme: 'midnight', accent: '', sun: '', round: 'normal', tabw: 'normal', motion: 'full',
+  look: 'gradient', hue: 235, sat: 55, grain: 30, mode: 'dark',
+  greet: true, date: true, logoOn: true, stars: true, recentOn: true, iconMode: 'service', tile: 'm',
+  picks: CATALOG.slice(0, 8).map(([n, u]) => ({ n, u })),
+  engine: 'duckduckgo', customEngine: '', newtab: 'home', startUrl: '',
+  loader: 'solar', loadSpeed: 'normal', fakeSites: true, hold: true, term: 'planet'
+});
+const saved = window.__state || {};
+const S = Object.assign(defaults(), saved.S || {});
+if (!Array.isArray(S.picks)) S.picks = defaults().picks;
+if (saved.S && !('look' in saved.S)) S.look = 'theme'; // settings saved before gradients existed keep their theme
+const loadTimes = saved.loadTimes || {};
+let saveT;
+const save = () => { clearTimeout(saveT); saveT = setTimeout(() => send({ t: 'save', json: JSON.stringify({ S, loadTimes }) }), 250); };
+const T = () => TERMS[S.term] || TERMS.planet;
+
+// a calm gradient palette made from one hue: richness sets the saturation, mode picks light, dark or follow-the-system
+function gradientColors() {
+  const h = S.hue, s = S.sat, dark = S.mode === 'dark' || (S.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const hsl = (hh, ss, ll) => `hsl(${((hh % 360) + 360) % 360} ${Math.round(ss)}% ${ll}%)`;
+  return dark
+    ? { ink: hsl(h, s * .55, 9), dusk: hsl(h, s * .5, 15), lift: hsl(h, s * .45, 25), mist: hsl(h, 70, 94), dim: hsl(h, 30, 72), ring: hsl(h + 8, Math.max(60, s), 70), sun: hsl(h + 160, 90, 68), g1: hsl(h, s * .7, 24), g2: hsl(h + 55, s * .7, 14) }
+    : { ink: hsl(h, 70, 96), dusk: hsl(h, 55, 91), lift: hsl(h, 40, 82), mist: hsl(h, 55, 16), dim: hsl(h, 22, 40), ring: hsl(h, Math.max(60, s), 52), sun: hsl(h + 170, 90, 48), g1: hsl(h, s, 90), g2: hsl(h + 55, s, 82) };
+}
+const colors = () => { const c = Object.assign({}, S.look === 'gradient' ? gradientColors() : (THEMES[S.theme] || THEMES.midnight)); if (S.accent) c.ring = S.accent; if (S.sun) c.sun = S.sun; return c; };
+const logoUri = (c) => 'url("data:image/svg+xml,' + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128' fill='none' stroke-linecap='round'><circle cx='64' cy='64' r='29' stroke='${c.mist}' stroke-width='12'/><ellipse cx='64' cy='64' rx='53' ry='19' transform='rotate(-38 64 64)' stroke='${c.ring}' stroke-width='12'/><circle cx='106' cy='29' r='10' fill='${c.sun}'/></svg>`) + '")';
+
+const setLoading = (on) => document.body.classList.toggle('loading', on);
+let tabs = [], active = null, nextId = 1;
+let panelOpen = false, panelMode = '';
+
+// ---------- Solar-system loader: a scanner flies between planets, "visiting" a random site on each ----------
+const speedF = () => ({ fast: .65, normal: 1, slow: 1.5 }[S.loadSpeed] || 1);
+const finder = (() => {
+  const SIZE = 360, C = SIZE / 2;
+  const solar = $('#solar'), sun = solar.querySelector('.sun'), card = $('#fcard'), dot = $('#fdot'), site = $('#fsite'), note = $('#fnote');
+  const SITES = ['wikipedia.org','reddit.com','github.com','youtube.com','twitch.tv','roblox.com','imdb.com','nasa.gov','pinterest.com','stackoverflow.com','bbc.com','spotify.com','etsy.com','archive.org','weather.com','minecraft.net','steampowered.com','duolingo.com','khanacademy.org','npr.org'];
+  const MAXP = 18, ORDER = [0,7,14,3,10,17,6,13,2,9,16,5,12,1,8,15,4,11];
+  const COLORS = ['#7c8cff','#ff7a90','#5fd3b0','#c792ff','#ffd166','#6ec8ff','#ff9f6e','#9be37a'];
+  let planets = [];
+  function addPlanet() {
+    if (planets.length >= MAXP) return null;
+    const slot = ORDER[planets.length], r = 46 + slot * (126 / (MAXP - 1)), size = 9 + (slot * 5) % 7, color = COLORS[planets.length % COLORS.length];
+    const speed = .95 * Math.pow(60 / r, 1.1), a = Math.random() * 6.283;
+    const orb = document.createElement('div'); orb.className = 'orb'; orb.style.width = orb.style.height = r * 2 + 'px'; solar.insertBefore(orb, solar.firstChild);
+    const p = document.createElement('div'); p.className = 'pl born';
+    p.style.cssText = `width:${size}px;height:${size}px;margin:${-size / 2}px 0 0 ${-size / 2}px;background:${color};box-shadow:0 0 12px ${color}`;
+    solar.appendChild(p);
+    setTimeout(() => p.classList.remove('born'), 600);
+    const pl = { p, orb, color, r, speed, a, x: C + Math.cos(a) * r, y: C + Math.sin(a) * r, visited: false };
+    pl.p.style.translate = `${pl.x}px ${pl.y}px`;
+    planets.push(pl);
+    return pl;
+  }
+  function resetPlanets(n) { planets.forEach(pl => { pl.p.remove(); pl.orb.remove(); }); planets = []; for (let i = 0; i < n; i++) addPlanet(); }
+  const ret = $('#reticle');
+  let running = false, raf = 0, last = 0, cur = null, timers = [], lastSite = '', startedAt = 0, rx = C, ry = C, fx = C, fy = C, t0 = 0, dur = 700, tgt = null;
+  const SUN = { x: C, y: C };
+  const picks = (el) => { planets.forEach(pl => pl.p.classList.remove('pick')); sun.classList.remove('pick'); if (el) el.classList.add('pick'); };
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+  function frame(ts) {
+    if (!running) return;
+    const dt = Math.min(.05, (ts - last) / 1000 || 0); last = ts;
+    planets.forEach(pl => { pl.a += pl.speed * dt; pl.x = C + Math.cos(pl.a) * pl.r; pl.y = C + Math.sin(pl.a) * pl.r; pl.p.style.translate = `${pl.x}px ${pl.y}px`; });
+    const p = Math.min(1, (performance.now() - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    if (tgt) { rx = fx + (tgt.x - fx) * e; ry = fy + (tgt.y - fy) * e; }
+    ret.style.translate = `${rx}px ${ry}px`;
+    raf = requestAnimationFrame(frame);
+  }
+  function flyTo(t, ms) { tgt = t; fx = rx; fy = ry; t0 = performance.now(); dur = ms; }
+  function hop() {
+    // never revisit a planet; spawn a new one when every planet has been checked
+    let left = planets.filter(pl => !pl.visited);
+    if (!left.length) {
+      const n = addPlanet();
+      if (n) left = [n]; else { planets.forEach(pl => { pl.visited = false; }); left = planets.filter(pl => pl !== cur); }
+    }
+    const next = left[Math.floor(Math.random() * left.length)], f = speedF();
+    next.visited = true; cur = next;
+    picks(null); card.classList.remove('on', 'found'); ret.classList.remove('hold');
+    flyTo(next, 700 * f);
+    later(() => {
+      picks(next.p); ret.classList.add('hold');
+      let s;
+      if (S.fakeSites) { do { s = SITES[Math.floor(Math.random() * SITES.length)]; } while (s === lastSite); }
+      else s = T().sub + ' ' + (planets.indexOf(next) + 1);
+      lastSite = s; site.textContent = s; note.textContent = T().ask;
+      dot.textContent = s[0].toUpperCase(); dot.style.background = next.color;
+      card.classList.add('on');
+    }, 700 * f);
+    later(() => { note.textContent = T().no; }, 1500 * f);
+    later(hop, 2000 * f);
+  }
+  return {
+    start(estMs) {
+      clearTimers(); card.classList.remove('on', 'found'); ret.classList.remove('hold');
+      // enough planets for the estimated load time (about 2s per planet); more spawn if it runs long
+      resetPlanets(Math.max(5, Math.min(MAXP, Math.ceil((estMs || 4000) / (2000 * speedF())) + 1)));
+      cur = null; rx = C; ry = C; tgt = SUN; picks(null);
+      if (!running) { running = true; last = performance.now(); raf = requestAnimationFrame(frame); }
+      startedAt = Date.now(); hop();
+    },
+    found(host) {
+      clearTimers(); card.classList.remove('on'); picks(null); ret.classList.remove('hold');
+      const f = speedF();
+      flyTo(SUN, 700 * f);
+      later(() => {
+        picks(sun); ret.classList.add('hold');
+        site.textContent = host || 'your page'; note.textContent = T().found;
+        dot.textContent = (host || '?')[0].toUpperCase(); dot.style.background = 'var(--sun)';
+        card.classList.add('on', 'found'); burst();
+      }, 700 * f);
+    },
+    stop() { running = false; cancelAnimationFrame(raf); clearTimers(); picks(null); },
+    get running() { return running; },
+    get elapsed() { return Date.now() - startedAt; }
+  };
+})();
+
+// While the overlay is up the page webview is hidden (native webviews can't sit under HTML).
+let finderTimer, shownTimer, finderShown = false;
+function updateView() {
+  send({ t: 'view', id: active && active.url && !active.internal && !finderShown && !panelOpen ? active.id : null });
+}
+function showFinder(t) {
+  if (S.loader === 'off') { hideFinderNow(); return; }
+  clearTimeout(finderTimer); clearTimeout(shownTimer);
+  finder.start(loadTimes[hostOf(t && t.url)] || 4000);
+  document.body.classList.add('finding');
+  finderShown = false; updateView();
+  shownTimer = setTimeout(() => { finderShown = true; updateView(); }, 150); // quick loads never hide the page
+}
+function hideFinderNow() {
+  clearTimeout(finderTimer); clearTimeout(shownTimer);
+  document.body.classList.remove('finding'); finder.stop();
+  finderShown = false; updateView();
+}
+function endFinder(t) {
+  if (!finder.running) return hideFinderNow();
+  const host = hostOf(t.url), ms = finder.elapsed;
+  if (host && ms > 50) { loadTimes[host] = loadTimes[host] ? Math.round(loadTimes[host] * .6 + ms * .4) : ms; save(); }
+  if (!finderShown || ms < 300) return hideFinderNow();
+  finder.found(host);
+  clearTimeout(finderTimer);
+  finderTimer = setTimeout(hideFinderNow, S.hold ? 2000 : 1100);
+}
+
+// ---------- Planets (tabs) ----------
+const engineUrl = () => (S.engine === 'custom' && /%s/.test(S.customEngine)) ? S.customEngine : (ENGINES[S.engine] || ENGINES.duckduckgo)[1];
+function toUrl(text) {
+  text = text.trim();
+  if (!text) return '';
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return text;
+  if (/^localhost(:\d+)?(\/.*)?$/i.test(text) || (/^[^\s]+\.[^\s]{2,}$/.test(text) && !/\s/.test(text))) return 'https://' + text;
+  return engineUrl().replace('%s', encodeURIComponent(text));
+}
+
+function newTab(url, internal) {
+  if (!url && !internal && S.newtab === 'url' && S.startUrl) url = S.startUrl;
+  const t = { id: nextId++, url: '', title: '', icon: '', loading: false };
+  if (internal) { t.internal = internal; t.url = 'orbit://' + internal; t.title = 'Welcome to Orbit'; }
+  t.tab = document.createElement('div');
+  t.tab.className = 'tab';
+  t.tab.innerHTML = '<span class="ico"></span><span class="t"></span><button class="x" aria-label="Close">\u00d7</button>';
+  t.tab.onclick = () => select(t);
+  t.tab.querySelector('.x').onclick = (e) => { e.stopPropagation(); close(t); };
+  t.tab.onauxclick = (e) => { if (e.button === 1) close(t); };
+  tabsEl.insertBefore(t.tab, $('#add'));
+  if (!internal) send({ t: 'new', id: t.id });
+  tabs.push(t);
+  paint(t);
+  select(t);
+  if (url) go(t, url); else if (!panelOpen && !internal) addr.focus();
+  return t;
+}
+
+function go(t, text) {
+  const u = toUrl(text);
+  if (!u) return;
+  t.url = u;
+  send({ t: 'nav', id: t.id, url: u });
+  select(t);
+}
+
+function select(t) {
+  active = t;
+  if (panelOpen && panelMode === 'settings') { panelOpen = false; panel.className = ''; panel.innerHTML = ''; }
+  tabs.forEach(x => x.tab.classList.toggle('on', x === t));
+  setLoading(!!t.loading);
+  if (t.loading) showFinder(t); else hideFinderNow();
+  sync();
+  updateView();
+  if (!t.url) { addr.value = ''; if (!panelOpen) $('#hsearch').focus(); }
+}
+
+function close(t) {
+  if (t.internal === 'welcome') { warp.stop(); if (!S.setup) { S.setup = true; save(); } }
+  const i = tabs.indexOf(t);
+  tabs.splice(i, 1);
+  t.tab.classList.add('out'); setTimeout(() => t.tab.remove(), 200);
+  send({ t: 'close', id: t.id });
+  if (!tabs.length) return newTab();
+  if (active === t) select(tabs[Math.min(i, tabs.length - 1)]);
+}
+
+function paint(t) {
+  t.tab.querySelector('.t').textContent = t.title || t.url || T().add;
+  const ico = t.tab.querySelector('.ico');
+  const ok = /^https?:/i.test(t.icon || '');
+  ico.style.backgroundImage = ok ? `url("${t.icon}")` : '';
+}
+
+function sync() {
+  const t = active; if (!t) return;
+  const isW = t.internal === 'welcome';
+  home.classList.toggle('show', !t.url);
+  if (!t.url) renderHome();
+  welcomeEl.classList.toggle('show', isW);
+  if (isW) warp.start(); else warp.stop();
+  if (document.activeElement !== addr) addr.value = t.internal ? '' : (t.url || '');
+  $('#back').disabled = !t.url || !!t.internal;
+  $('#fwd').disabled = !t.url || !!t.internal;
+  document.title = (t.title || 'Orbit') + ' \u2013 Orbit';
+}
+
+// events coming from Rust
+window.orbit = {
+  load(id, started, url) {
+    const t = tabs.find(x => x.id === id); if (!t) return;
+    if (url) t.url = url;
+    if (started && !t.loading) {
+      t.loading = true; t.tab.classList.add('loading');
+      if (t === active) { setLoading(true); showFinder(t); $('#prog').style.width = '70%'; }
+    } else if (!started) {
+      t.loading = false; t.tab.classList.remove('loading'); remember(t);
+      if (t === active) { setLoading(false); endFinder(t); $('#prog').style.width = '100%'; setTimeout(() => $('#prog').style.width = '0', 250); const aw = $('#addrwrap'); aw.classList.remove('arrive'); void aw.offsetWidth; aw.classList.add('arrive'); }
+    }
+    sync();
+  },
+  meta(id, m) {
+    const t = tabs.find(x => x.id === id); if (!t) return;
+    if (m.title != null) t.title = m.title;
+    if (m.icon) t.icon = m.icon;
+    if (m.url) t.url = m.url;
+    paint(t); sync();
+  },
+  open(url) { newTab(url); },
+  maxed(m) { document.body.classList.toggle('max', m); },
+  key(k) { hotkey(k); }
+};
+
+function hotkey(k) {
+  const i = tabs.indexOf(active), n = tabs.length;
+  const acts = {
+    new: () => newTab(), close: () => close(active), focus: () => addr.focus(),
+    reload: () => active.url && send({ t: 'reload', id: active.id }),
+    back: () => $('#back').click(), forward: () => $('#fwd').click(),
+    next: () => select(tabs[(i + 1) % n]), prev: () => select(tabs[(i - 1 + n) % n]),
+    settings: () => toggleSettings()
+  };
+  if (acts[k]) acts[k]();
+}
+addEventListener('keydown', (e) => {
+  const c = e.ctrlKey || e.metaKey; let k = null;
+  if (c && !e.shiftKey && !e.altKey) { if (e.key === 't') k = 'new'; else if (e.key === 'w') k = 'close'; else if (e.key === 'l') k = 'focus'; else if (e.key === 'r') k = 'reload'; else if (e.key === ',') k = 'settings'; }
+  if (c && e.key === 'Tab') k = e.shiftKey ? 'prev' : 'next';
+  if (e.altKey && e.key === 'ArrowLeft') k = 'back';
+  if (e.altKey && e.key === 'ArrowRight') k = 'forward';
+  if (k) { e.preventDefault(); hotkey(k); }
+  else if (e.key === 'Escape' && panelOpen && panelMode === 'settings') closePanel();
+});
+
+const tabsEl = $('#tabs'), addr = $('#addr'), home = $('#home'), panel = $('#panel');
+addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') { go(active, addr.value); addr.blur(); } });
+addr.addEventListener('focus', () => addr.select());
+$('#hsearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { go(active, e.target.value); e.target.value = ''; } });
+$('#add').onclick = () => newTab();
+$('#back').onclick = () => active.url && send({ t: 'back', id: active.id });
+$('#fwd').onclick = () => active.url && send({ t: 'forward', id: active.id });
+$('#rel').onclick = () => active.url && send({ t: 'reload', id: active.id });
+$('#set').onclick = () => toggleSettings();
+
+// ---------- custom title bar (the planet strip is the window's title bar) ----------
+const isBlank = (e) => e.target.id === 'tabs' || e.target.id === 'drag';
+tabsEl.addEventListener('mousedown', (e) => { if (e.button === 0 && isBlank(e)) send({ t: 'drag' }); });
+tabsEl.addEventListener('dblclick', (e) => { if (isBlank(e)) send({ t: 'max' }); });
+$('#wmin').onclick = () => send({ t: 'min' });
+$('#wmax').onclick = () => send({ t: 'max' });
+$('#wclose').onclick = () => send({ t: 'quit' });
+document.querySelectorAll('.rz').forEach(el => el.addEventListener('mousedown', (e) => { if (e.button === 0) send({ t: 'resize', d: el.dataset.d }); }));
+
+// ---------- homepage ----------
+const iconSrc = (u) => {
+  const h = hostOf(u); if (!h || S.iconMode === 'letters') return '';
+  return S.iconMode === 'direct' ? `https://${h}/favicon.ico` : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=128`;
+};
+const tileHtml = (p) => { const src = iconSrc(p.u); return `<span class="ti">${src ? `<img src="${esc(src)}" alt="" onload="this.parentNode.classList.add('ok')" onerror="this.remove()">` : ''}<b>${esc((p.n || '?')[0].toUpperCase())}</b></span>`; };
+const setHtml = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } };
+let recent = [];
+function remember(t) {
+  const h = hostOf(t.url); if (!h) return;
+  recent = recent.filter(r => r.h !== h); recent.unshift({ h, u: t.url }); recent = recent.slice(0, 5);
+}
+function renderHome() {
+  const d = new Date(), hr = d.getHours();
+  const g = hr < 5 ? 'Burning the midnight oil' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  $('#greet').textContent = S.name ? `${g}, ${S.name}` : g;
+  $('#hdate').textContent = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  setHtml($('#picks'), S.picks.map((p, i) => `<button class="pick" style="--c:${PALETTE[i % PALETTE.length]};--i:${i}" data-u="${esc(p.u)}">${tileHtml(p)}${esc(p.n)}</button>`).join(''));
+  setHtml($('#recent'), S.recentOn ? recent.map(r => `<button class="chip" data-u="${esc(r.u)}"><i>${esc(r.h[0].toUpperCase())}</i>${esc(r.h)}</button>`).join('') : '');
+}
+$('#picks').onclick = (e) => { const b = e.target.closest('.pick'); if (b) go(active, b.dataset.u); };
+$('#recent').onclick = (e) => { const b = e.target.closest('.chip'); if (b) go(active, b.dataset.u); };
+home.addEventListener('mousemove', (e) => { home.style.setProperty('--mx', e.clientX / innerWidth - .5); home.style.setProperty('--my', e.clientY / innerHeight - .5); });
+
+// ---------- apply settings ----------
+function applyAll() {
+  const c = colors(), st = document.documentElement.style;
+  for (const k of ['ink', 'dusk', 'lift', 'mist', 'dim', 'ring', 'sun']) st.setProperty('--' + k, c[k]);
+  st.setProperty('--logo', logoUri(c));
+  const grad = S.look === 'gradient';
+  st.setProperty('--g1', grad ? c.g1 : c.ink); st.setProperty('--g2', grad ? c.g2 : c.ink);
+  st.setProperty('--barbg', grad ? `color-mix(in srgb, ${c.dusk} 55%, transparent)` : c.dusk);
+  st.setProperty('--grain', grad ? String(S.grain / 100 * .4) : '0');
+  st.setProperty('--tile', { s: '44px', m: '54px', l: '68px' }[S.tile] || '54px');
+  st.setProperty('--tabw', { compact: '150px', normal: '210px', wide: '260px' }[S.tabw] || '210px');
+  st.setProperty('--rtab', S.round === 'sharp' ? '4px' : S.round === 'round' ? '16px' : '10px');
+  st.setProperty('--rin', S.round === 'sharp' ? '6px' : S.round === 'round' ? '999px' : '16px');
+  st.setProperty('--rin2', S.round === 'sharp' ? '10px' : S.round === 'round' ? '999px' : '24px');
+  const b = document.body.classList;
+  b.toggle('m-calm', S.motion === 'calm'); b.toggle('m-off', S.motion === 'off');
+  b.toggle('no-stars', !S.stars); b.toggle('no-logo', !S.logoOn); b.toggle('no-greet', !S.greet); b.toggle('no-date', !S.date);
+  const lg = $('.homelogo'); if (lg.pauseAnimations) { if (S.motion === 'off') lg.pauseAnimations(); else lg.unpauseAnimations(); }
+  $('#lt').textContent = T().find;
+  $('#add').title = T().add + ' (Ctrl+T)'; $('#add').setAttribute('aria-label', T().add);
+  tabs.forEach(paint);
+  warp.recolor();
+  renderHome();
+}
+function changed(rerender) { save(); applyAll(); if (rerender) renderPanel(); }
+
+// ---------- settings + first-run setup ----------
+const SECTIONS = [
+  { id: 'look', title: 'Appearance', items: [
+    { k: 'look', t: 'Style', d: 'A gradient made from one colour, or a classic theme', type: 'seg', o: [['gradient', 'Gradient'], ['theme', 'Classic']] },
+    { k: 'mode', t: 'Light or dark', d: 'Auto follows Windows', type: 'seg', o: [['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']], when: () => S.look === 'gradient' },
+    { k: 'hue', t: 'Hue', type: 'range', min: 0, max: 360, when: () => S.look === 'gradient' },
+    { k: 'sat', t: 'Richness', type: 'range', min: 10, max: 100, when: () => S.look === 'gradient' },
+    { k: 'grain', t: 'Grain', d: 'A fine film-grain texture over the browser', type: 'range', min: 0, max: 100, when: () => S.look === 'gradient' },
+    { type: 'themes', when: () => S.look === 'theme' },
+    { k: 'accent', t: 'Accent colour', d: 'Buttons, rings and highlights', type: 'color', fb: 'ring' },
+    { k: 'sun', t: 'Highlight colour', d: 'The sun, glows and the loading scanner', type: 'color', fb: 'sun' },
+    { k: 'round', t: 'Corners', type: 'seg', o: [['sharp', 'Sharp'], ['normal', 'Normal'], ['round', 'Round']] },
+    { k: 'tabw', t: 'Planet width', type: 'seg', o: [['compact', 'Compact'], ['normal', 'Normal'], ['wide', 'Wide']] },
+    { k: 'motion', t: 'Animations', d: 'Calm stops the endless background motion', type: 'seg', o: [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']] }
+  ] },
+  { id: 'home', title: 'Homepage', items: [
+    { k: 'name', t: 'Your name', d: 'Shown in the greeting', type: 'text', ph: 'Optional' },
+    { k: 'greet', t: 'Greeting', type: 'toggle' }, { k: 'date', t: 'Date', type: 'toggle' },
+    { k: 'logoOn', t: 'Animated logo', type: 'toggle' }, { k: 'stars', t: 'Starfield', type: 'toggle' },
+    { k: 'recentOn', t: 'Recently visited', type: 'toggle' },
+    { k: 'tile', t: 'Shortcut size', type: 'seg', o: [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']] },
+    { type: 'icons' },
+    { type: 'shortcuts' }
+  ] },
+  { id: 'search', title: 'Search & start', items: [
+    { type: 'engines' },
+    { k: 'customEngine', t: 'Custom search address', d: 'Use %s where the search words go', type: 'text', ph: 'https://example.com/?q=%s', when: () => S.engine === 'custom' },
+    { k: 'newtab', t: 'New ' + 'planets open', type: 'seg', o: [['home', 'Orbit homepage'], ['url', 'A page I choose']] },
+    { k: 'startUrl', t: 'Start page', type: 'text', ph: 'https://example.com', when: () => S.newtab === 'url' }
+  ] },
+  { id: 'load', title: 'Loading screen', items: [
+    { k: 'loader', t: 'Loading animation', d: 'Off keeps the page visible and just uses the loading bar', type: 'seg', o: [['solar', 'Solar system'], ['off', 'Off']] },
+    { k: 'loadSpeed', t: 'Speed', type: 'seg', o: [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']] },
+    { k: 'fakeSites', t: 'Show random site names', d: 'Otherwise it just numbers the planets', type: 'toggle' },
+    { k: 'hold', t: 'Linger on the found screen', type: 'toggle' }
+  ] },
+  { id: 'words', title: 'Wording', items: [
+    { k: 'term', t: 'Call open pages', d: 'Changes the labels and the loading text', type: 'seg', o: [['planet', 'Planets'], ['tab', 'Tabs']] }
+  ] },
+  { id: 'data', title: 'Data', items: [{ type: 'data' }] }
+];
+let secId = 'look', resetArmed = false;
+
+function themesHtml() {
+  return '<div class="themes">' + Object.entries(THEMES).map(([id, c]) =>
+    `<button class="th" data-theme="${id}" style="background:${c.ink};color:${c.mist};border-color:${S.theme === id ? c.ring : 'transparent'}"><span class="sw"><i style="background:${c.ring}"></i><i style="background:${c.sun}"></i><i style="background:${c.dusk}"></i></span>${THEME_NAMES[id]}</button>`).join('') + '</div>';
+}
+function segHtml(k, o, v) { return `<div class="seg" data-k="${k}">${o.map(([val, l]) => `<button data-v="${val}" class="${v === val ? 'on' : ''}">${l}</button>`).join('')}</div>`; }
+function shortcutsHtml() {
+  const has = (u) => S.picks.some(p => p.u === u);
+  const cat = CATALOG.map(([n, u]) => `<button class="cat ${has(u) ? 'on' : ''}" data-cat="${esc(u)}" data-n="${esc(n)}">${tileHtml({ n, u })}${esc(n)}</button>`).join('');
+  const custom = S.picks.filter(p => !CATALOG.some(c => c[1] === p.u)).map(p => `<span class="cus">${esc(p.n)}<button data-rm="${esc(p.u)}" aria-label="Remove ${esc(p.n)}">\u00d7</button></span>`).join('');
+  return `<div class="row col"><div class="lab"><strong>Homepage shortcuts</strong><small>Click to add or remove. They appear in the order you add them.</small></div><div class="cats">${cat}</div>${custom ? `<div class="cats">${custom}</div>` : ''}<div class="addrow"><input class="tx" id="cn" placeholder="Name"><input class="tx" id="cu" placeholder="https://example.com"><button class="btn" data-act="addpick">Add</button></div><div><button class="btn" data-act="resetpicks">Reset shortcuts</button></div></div>`;
+}
+function rowHtml(it) {
+  if (it.when && !it.when()) return '';
+  if (it.type === 'themes') return `<div class="row col"><div class="lab"><strong>Theme</strong></div>${themesHtml()}</div>`;
+  if (it.type === 'shortcuts') return shortcutsHtml();
+  const wrap = (t, d, ctl) => `<div class="row"><div class="lab"><strong>${t}</strong>${d ? `<small>${d}</small>` : ''}</div><div class="ctl">${ctl}</div></div>`;
+  if (it.type === 'engines') return wrap('Search engine', '', `<select class="tx" data-k="engine">${Object.entries(ENGINES).map(([id, e]) => `<option value="${id}" ${S.engine === id ? 'selected' : ''}>${e[0]}</option>`).join('')}<option value="custom" ${S.engine === 'custom' ? 'selected' : ''}>Custom\u2026</option></select>`);
+  if (it.type === 'icons') return wrap('Shortcut icons', 'Crisp asks Google\u2019s icon service for each site\u2019s icon. Private loads icons straight from each site (lower quality). Letters loads nothing.', segHtml('iconMode', [['service', 'Crisp'], ['direct', 'Private'], ['letters', 'Letters']], S.iconMode));
+  if (it.type === 'data') return wrap('Run the setup again', 'Walks through the welcome steps. Your settings stay as they are until you change them.', '<button class="btn" data-act="rerun">Run setup</button>') + wrap('Reset everything', 'Puts every setting back to default and clears remembered load times.', `<button class="btn bad" data-act="reset">${resetArmed ? 'Click again to confirm' : 'Reset'}</button>`);
+  let ctl = '';
+  const v = S[it.k];
+  if (it.type === 'seg') ctl = segHtml(it.k, it.o, v);
+  else if (it.type === 'range') ctl = `<input type="range" class="rg ${it.k}" data-k="${it.k}" min="${it.min}" max="${it.max}" value="${v}">`;
+  else if (it.type === 'toggle') ctl = `<label class="tg"><input type="checkbox" data-k="${it.k}" ${v ? 'checked' : ''}><i></i></label>`;
+  else if (it.type === 'text') ctl = `<input class="tx" data-k="${it.k}" value="${esc(v || '')}" placeholder="${esc(it.ph || '')}" spellcheck="false">`;
+  else if (it.type === 'color') ctl = `<input type="color" data-k="${it.k}" value="${v || colors()[it.fb]}"><button class="btn" data-reset="${it.k}">Reset</button>`;
+  return wrap(it.t, it.d, ctl);
+}
+function renderSettings(enter) {
+  const sec = SECTIONS.find(s => s.id === secId), keep = panel.querySelector('.pbody');
+  const top = keep ? keep.scrollTop : 0;
+  panel.innerHTML = `<div class="pwrap"><nav class="pnav"><h2>Settings</h2>${SECTIONS.map(s => `<button class="ni ${s.id === secId ? 'on' : ''}" data-sec="${s.id}">${ic(s.id)}<span>${s.title}</span></button>`).join('')}<div class="grow"></div><button class="btn pri" data-act="close">Done</button></nav><div class="pbody"><div class="sec"><h3>${sec.title}</h3>${sec.items.map(rowHtml).join('')}</div></div></div>`;
+  panel.querySelector('.pbody').scrollTop = top;
+  if (enter) { const s = panel.querySelector('.sec'); s.classList.add('enter'); s.querySelectorAll('.row').forEach((r, i) => r.style.setProperty('--n', i)); }
+}
+const renderPanel = (enter) => renderSettings(enter);
+function openPanel(mode) { panelOpen = true; panelMode = mode; panel.className = 'show ' + mode; renderPanel(true); updateView(); }
+function closePanel() { panelOpen = false; panel.className = ''; panel.innerHTML = ''; updateView(); if (active && !active.url) $('#hsearch').focus(); }
+function toggleSettings() { panelOpen ? closePanel() : openPanel('settings'); }
+
+panel.addEventListener('click', (e) => {
+  const q = (s) => e.target.closest(s);
+  let b;
+  if ((b = q('.seg button'))) { S[b.parentNode.dataset.k] = b.dataset.v; changed(true); }
+  else if ((b = q('.th'))) { S.theme = b.dataset.theme; S.accent = ''; S.sun = ''; changed(true); }
+  else if ((b = q('[data-reset]'))) { S[b.dataset.reset] = ''; changed(true); }
+  else if ((b = q('.ni'))) { secId = b.dataset.sec; resetArmed = false; renderSettings(true); panel.querySelector('.pbody').scrollTop = 0; }
+  else if ((b = q('.cat'))) {
+    const u = b.dataset.cat, i = S.picks.findIndex(p => p.u === u);
+    if (i >= 0) S.picks.splice(i, 1); else S.picks.push({ n: b.dataset.n, u });
+    changed(true);
+  }
+  else if ((b = q('[data-rm]'))) { S.picks = S.picks.filter(p => p.u !== b.dataset.rm); changed(true); }
+  else if ((b = q('[data-act]'))) {
+    const a = b.dataset.act;
+    if (a === 'close') closePanel();
+    else if (a === 'addpick') {
+      let u = ($('#cu').value || '').trim(), n = ($('#cn').value || '').trim();
+      if (!u) return;
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      if (!hostOf(u)) return;
+      if (!S.picks.some(p => p.u === u)) S.picks.push({ n: n || hostOf(u), u });
+      changed(true);
+    }
+    else if (a === 'resetpicks') { S.picks = defaults().picks; changed(true); }
+    else if (a === 'rerun') { openWelcome(); }
+    else if (a === 'reset') {
+      if (!resetArmed) { resetArmed = true; renderSettings(); return; }
+      resetArmed = false;
+      Object.keys(S).forEach(k => delete S[k]); Object.assign(S, defaults());
+      Object.keys(loadTimes).forEach(k => delete loadTimes[k]);
+      save(); applyAll(); openWelcome();
+    }
+  }
+});
+panel.addEventListener('change', (e) => {
+  const el = e.target, k = el.dataset && el.dataset.k; if (!k) return;
+  if (el.type === 'checkbox') { S[k] = el.checked; changed(false); }
+  else if (el.tagName === 'SELECT') { S[k] = el.value; changed(true); }
+});
+panel.addEventListener('input', (e) => {
+  const el = e.target, k = el.dataset && el.dataset.k; if (!k) return;
+  if (el.type === 'range') { S[k] = +el.value; changed(false); }
+  else if (el.type === 'color' || (el.type === 'text' || el.classList.contains('tx')) && el.tagName === 'INPUT') { S[k] = el.value; changed(false); }
+});
+
+// ---------- little burst of sparks when a page is found ----------
+function burst() {
+  const sol = $('#solar');
+  for (let i = 0; i < 16; i++) {
+    const p = document.createElement('i'), a = i / 16 * 6.283 + Math.random() * .3, d = 70 + Math.random() * 70;
+    p.className = 'spark'; p.style.cssText = `--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px;left:180px;top:180px`;
+    sol.appendChild(p); setTimeout(() => p.remove(), 900);
+  }
+}
+
+// ---------- starfield behind the welcome page (speeds up between steps, goes to warp on launch) ----------
+const welcomeEl = $('#welcome');
+const ACCENTS = ['#7c8cff', '#ff7a90', '#5fd3b0', '#c792ff', '#ffd166', '#6ec8ff', '#ff9f6e', '#9be37a'];
+const warp = (() => {
+  const cv = $('#wcanvas'), cx = cv.getContext('2d');
+  let stars = [], running = false, raf = 0, base = .35, boost = 0, w = 1, h = 1, last = 0, cols = { a: '#fff', b: '#fff' };
+  const mk = () => ({ x: (Math.random() - .5) * 2, y: (Math.random() - .5) * 2, z: Math.random() * .98 + .02 });
+  for (let i = 0; i < 220; i++) stars.push(mk());
+  function size() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; w = cv.width = Math.max(1, Math.round(r.width * d)); h = cv.height = Math.max(1, Math.round(r.height * d)); }
+  function draw(dt) {
+    cx.clearRect(0, 0, w, h); cx.lineCap = 'round';
+    const v = base + boost, d = devicePixelRatio || 1, k = Math.max(w, h) * .3;
+    for (const s of stars) {
+      const pz = s.z + v * dt * .55 * (1 + boost * .6);
+      s.z -= v * dt * .5;
+      if (s.z <= .03) { Object.assign(s, mk(), { z: 1 }); continue; }
+      const sx = w / 2 + s.x / s.z * k * .5, sy = h / 2 + s.y / s.z * k * .5, px = w / 2 + s.x / pz * k * .5, py = h / 2 + s.y / pz * k * .5;
+      cx.strokeStyle = (s.x * s.x + s.y * s.y) > .8 ? cols.b : cols.a;
+      cx.globalAlpha = Math.min(1, (1 - s.z) * 1.3);
+      cx.lineWidth = ((1 - s.z) * 2 + .5) * d;
+      cx.beginPath(); cx.moveTo(px, py); cx.lineTo(sx, sy); cx.stroke();
+    }
+    cx.globalAlpha = 1;
+  }
+  function frame(ts) {
+    if (!running) return;
+    const dt = Math.min(.05, (ts - last) / 1000 || 0); last = ts;
+    boost *= Math.pow(.015, dt);
+    draw(dt); raf = requestAnimationFrame(frame);
+  }
+  return {
+    start() {
+      if (running) return;
+      size(); running = true; last = performance.now();
+      if (S.motion === 'off') { draw(0); running = false; return; }
+      raf = requestAnimationFrame(frame);
+    },
+    stop() { running = false; cancelAnimationFrame(raf); },
+    kick(n) { boost = Math.max(boost, n); },
+    base(v) { base = v; },
+    resize() { if (running) size(); },
+    recolor() { const cs = getComputedStyle(document.documentElement); cols = { a: cs.getPropertyValue('--mist').trim() || '#fff', b: cs.getPropertyValue('--sun').trim() || '#fff' }; }
+  };
+})();
+addEventListener('resize', () => warp.resize());
+
+// ---------- welcome page: first-run onboarding that opens as its own planet ----------
+const W = { step: 0, max: 0, busy: false, dir: 1 };
+const WNAMES = ['Welcome', 'Colours', 'Search', 'Essentials', 'Feel', 'Ready'];
+const wslide = $('#wslide');
+const niceHtml = () => S.name ? `<span class="popin">Nice to meet you, ${esc(S.name)} \u2726</span>` : '';
+const engineTile = (id) => { const e = ENGINES[id]; return tileHtml({ n: e[0], u: e[1].replace('%s', '') }); };
+const wrow = (label, ctl) => `<div class="wrow"><span>${label}</span>${ctl}</div>`;
+// the logo is copied from the homepage, with its own ids so masks resolve while the homepage is hidden
+const logoSvg = () => $('.homelogo').outerHTML.replace(/oHideRing/g, 'wHideRing').replace(/oHide/g, 'wHide').replace(/oGap/g, 'wGap');
+const ORB_HUES = [235, 265, 300, 335, 8, 32, 52, 140, 175, 205];
+const colourPicker = () => `<div class="orbs">${ORB_HUES.map((h, n) => `<button class="orb ${Math.abs(S.hue - h) < 6 ? 'on' : ''}" data-hue="${h}" style="--n:${n};background:linear-gradient(135deg,hsl(${h} 70% 64%),hsl(${h + 55} 75% 42%))" aria-label="Hue ${h}"></button>`).join('')}</div>` +
+  wrow('Hue', `<input type="range" class="rg hue" data-k="hue" min="0" max="360" value="${S.hue}">`) +
+  wrow('Richness', `<input type="range" class="rg" data-k="sat" min="10" max="100" value="${S.sat}">`) +
+  wrow('Grain', `<input type="range" class="rg" data-k="grain" min="0" max="100" value="${S.grain}">`) +
+  wrow('Appearance', segHtml('mode', [['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']], S.mode));
+const classicPicker = () => `<div class="wthemes">${Object.entries(THEMES).map(([id, c], n) => `<button class="wth ${S.theme === id ? 'on' : ''}" data-theme="${id}" style="--n:${n};--a:${c.ink};--b:${c.dusk};--r:${c.ring};--s:${c.sun};--m:${c.mist}"><span class="mini"><i></i><i></i><b></b></span>${THEME_NAMES[id]}</button>`).join('')}</div>` +
+  wrow('Accent', `<div class="swatches">${ACCENTS.map(c => `<button class="swt ${S.accent === c ? 'on' : ''}" data-accent="${c}" style="background:${c}" aria-label="Accent ${c}"></button>`).join('')}<button class="swt auto ${S.accent ? '' : 'on'}" data-accent="">Theme</button></div>`);
+const featuresHtml = () => `<div class="wfeat">${[['load', 'Finds your planet', 'A little solar system checks planets while a page loads.'], ['look', 'Yours to shape', 'Gradients, grain, themes and shortcuts, all in Settings.'], ['words', 'Calm by default', 'Turn animations down or off whenever you like.']].map(([i, t, d], n) => `<div style="--n:${n}">${ic(i)}<strong>${t}</strong><small>${d}</small></div>`).join('')}</div>`;
+function welcomeBody(i) {
+  if (i === 0) return `<div class="wlogo">${logoSvg()}</div>` +
+    `<h1 class="wtitle">${[...'Welcome to Orbit'].map((c, n) => `<span style="--n:${n}">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('')}</h1>` +
+    `<p class="wsub">A calmer way around the web. Let\u2019s make it yours.</p>` +
+    `<input class="wtx" data-k="name" value="${esc(S.name)}" placeholder="What should we call you?" spellcheck="false" autocomplete="off"><p class="wnice" id="wnice">${niceHtml()}</p><button class="wgo" data-act="wnext">Get started</button>`;
+  if (i === 1) return `<h2 class="wh">Choose your colours</h2><p class="wsub">Pick a gradient. It colours the whole browser.</p>` +
+    segHtml('look', [['gradient', 'Gradient'], ['theme', 'Classic']], S.look) +
+    (S.look === 'gradient' ? colourPicker() : classicPicker());
+  if (i === 2) return `<h2 class="wh">Choose a search engine</h2><p class="wsub">You can always change it later in Settings.</p>` +
+    `<div class="wgrid">${Object.entries(ENGINES).map(([id, e], n) => `<button class="wcard ${S.engine === id ? 'on' : ''}" data-engine="${id}" style="--n:${n}">${engineTile(id)}<strong>${e[0]}</strong></button>`).join('')}<button class="wcard ${S.engine === 'custom' ? 'on' : ''}" data-engine="custom" style="--n:6"><span class="ti"><b>+</b></span><strong>Custom\u2026</strong></button></div>` +
+    (S.engine === 'custom' ? `<input class="wtx" data-k="customEngine" value="${esc(S.customEngine)}" placeholder="https://example.com/?q=%s" spellcheck="false"><small class="whint">Use %s where the search words go</small>` : '');
+  if (i === 3) return `<h2 class="wh">Pick your essentials</h2><p class="wsub">The sites you visit most, one click from your homepage.</p>` +
+    `<div class="wgrid">${CATALOG.map(([n, u], k) => `<button class="wcard ${S.picks.some(p => p.u === u) ? 'on' : ''}" data-cat="${esc(u)}" data-n="${esc(n)}" style="--n:${k}">${tileHtml({ n, u })}<strong>${esc(n)}</strong><em class="chk">\u2713</em></button>`).join('')}</div>` +
+    wrow('Icons', segHtml('iconMode', [['service', 'Crisp'], ['direct', 'Private'], ['letters', 'Letters']], S.iconMode)) +
+    `<div class="addrow" style="width:min(560px,100%)"><input class="tx" id="wcn" placeholder="Add your own: name"><input class="tx" id="wcu" placeholder="https://example.com"><button class="btn" data-act="waddpick">Add</button></div>`;
+  if (i === 4) return `<h2 class="wh">Make it feel right</h2><p class="wsub">${T().find}\u2026 here\u2019s a taste.</p>` +
+    `<div class="wdemo ${S.loader === 'off' ? 'off' : ''}" style="--sp:${speedF()}"><i class="d1"></i><i class="d2"></i><i class="d3"></i><b></b><span class="scan"></span></div>` +
+    wrow('Loading animation', segHtml('loader', [['solar', 'Solar system'], ['off', 'Off']], S.loader)) +
+    wrow('Speed', segHtml('loadSpeed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], S.loadSpeed)) +
+    wrow('Call open pages', segHtml('term', [['planet', 'Planets'], ['tab', 'Tabs']], S.term)) +
+    wrow('Animations', segHtml('motion', [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']], S.motion));
+  const chips = [S.look === 'gradient' ? 'Gradient colours' : THEME_NAMES[S.theme] + ' theme', S.engine === 'custom' ? 'Custom search' : ENGINES[S.engine][0], S.picks.length + ' shortcuts', S.term === 'planet' ? 'Planets' : 'Tabs', S.loader === 'solar' ? 'Solar loader' : 'Quick loading'];
+  return `<div class="wlogo big">${logoSvg()}</div><h2 class="wh">You\u2019re all set${S.name ? ', ' + esc(S.name) : ''}</h2><p class="wsub">Everything lives in Settings (Ctrl+,) if you change your mind.</p>${featuresHtml()}` +
+    `<div class="wchips">${chips.map((c, n) => `<span style="--n:${n}">${esc(c)}</span>`).join('')}</div><button class="wgo" data-act="launch"><span>Launch Orbit</span></button>`;
+}
+function renderStep(animate) {
+  const keep = wslide.scrollTop;
+  wslide.className = 'wslide ' + (animate ? 'in' : 'static');
+  wslide.style.setProperty('--dir', W.dir);
+  wslide.innerHTML = welcomeBody(W.step);
+  [...wslide.children].forEach((c, i) => c.style.setProperty('--k', i));
+  if (!animate) wslide.scrollTop = keep;
+  $('#wtrack').innerHTML = WNAMES.map((n, i) => `<button class="wdot ${i < W.step ? 'done' : i === W.step ? 'cur' : ''}" data-goto="${i}" ${i > W.max ? 'disabled' : ''}><i>${ic(WICONS[i])}</i><span>${n}</span></button>`).join('');
+  $('#wnav').innerHTML = W.step === 5 ? '' : W.step === 0 ? '<button class="btn" data-act="wskip">Skip setup</button>' : `<button class="btn" data-act="wback" ${W.step ? '' : 'disabled'}>Back</button><button class="btn" data-act="wskip">Skip setup</button><button class="btn pri" data-act="wnext">${W.step === 0 ? 'Let\u2019s go' : 'Continue'}</button>`;
+}
+function goStep(n) {
+  if (W.busy || n === W.step || n < 0 || n > 5) return;
+  W.busy = true; W.dir = n > W.step ? 1 : -1;
+  wslide.style.setProperty('--dir', W.dir); wslide.classList.add('out'); warp.kick(2.2);
+  setTimeout(() => { W.step = n; W.max = Math.max(W.max, n); renderStep(true); W.busy = false; }, 260);
+}
+function openWelcome() {
+  const ex = tabs.find(t => t.internal === 'welcome');
+  if (ex) return select(ex);
+  W.step = 0; W.max = 0; W.dir = 1;
+  newTab(null, 'welcome');
+  renderStep(true);
+}
+function finishWelcome() {
+  S.setup = true; save();
+  welcomeEl.classList.remove('lift'); warp.base(.35);
+  const t = tabs.find(x => x.internal === 'welcome'); if (t) close(t);
+}
+function launch() {
+  if (W.busy) return; W.busy = true;
+  welcomeEl.classList.add('lift'); warp.base(6); warp.kick(10);
+  setTimeout(() => { W.busy = false; finishWelcome(); }, 1600);
+}
+welcomeEl.addEventListener('click', (e) => {
+  const q = (s) => e.target.closest(s);
+  let b;
+  if ((b = q('[data-hue]'))) { S.hue = +b.dataset.hue; S.look = 'gradient'; save(); applyAll(); warp.kick(1.2); renderStep(false); }
+  else if ((b = q('.wth'))) { S.theme = b.dataset.theme; S.look = 'theme'; S.accent = ''; S.sun = ''; save(); applyAll(); warp.kick(1.2); renderStep(false); }
+  else if ((b = q('[data-accent]'))) { S.accent = b.dataset.accent; save(); applyAll(); renderStep(false); }
+  else if ((b = q('[data-engine]'))) { S.engine = b.dataset.engine; save(); renderStep(false); }
+  else if ((b = q('[data-cat]'))) {
+    const u = b.dataset.cat, i = S.picks.findIndex(p => p.u === u);
+    if (i >= 0) S.picks.splice(i, 1); else S.picks.push({ n: b.dataset.n, u });
+    b.classList.toggle('on'); save(); applyAll();
+  }
+  else if ((b = q('.seg button'))) { S[b.parentNode.dataset.k] = b.dataset.v; save(); applyAll(); renderStep(false); }
+  else if ((b = q('[data-goto]'))) goStep(+b.dataset.goto);
+  else if ((b = q('[data-act]'))) {
+    const a = b.dataset.act;
+    if (a === 'wnext') goStep(W.step + 1);
+    else if (a === 'wback') goStep(W.step - 1);
+    else if (a === 'wskip') finishWelcome();
+    else if (a === 'launch') launch();
+    else if (a === 'waddpick') {
+      let u = ($('#wcu').value || '').trim(), n = ($('#wcn').value || '').trim();
+      if (!u) return;
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      if (!hostOf(u)) return;
+      if (!S.picks.some(p => p.u === u)) S.picks.push({ n: n || hostOf(u), u });
+      save(); applyAll(); renderStep(false);
+    }
+  }
+});
+welcomeEl.addEventListener('input', (e) => {
+  const el = e.target, k = el.dataset && el.dataset.k; if (!k) return;
+  if (el.type === 'range') { S[k] = +el.value; S.look = 'gradient'; } else S[k] = el.value;
+  save(); applyAll();
+  if (k === 'name') $('#wnice').innerHTML = niceHtml();
+});
+welcomeEl.addEventListener('change', (e) => { if (e.target.type === 'range') renderStep(false); });
+welcomeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList.contains('wtx')) goStep(W.step + 1); });
+
+// homepage search box cycles through little hints
+const HINTS = ['Search the web or type an address', 'Try \u201croblox.com\u201d', 'Ask the internet anything', 'Type a site, press Enter'];
+let hintI = 0;
+setInterval(() => {
+  const el = $('#hsearch');
+  if (document.activeElement === el || el.value || !home.classList.contains('show') || S.motion === 'off') return;
+  hintI = (hintI + 1) % HINTS.length; el.classList.add('swap');
+  setTimeout(() => { el.placeholder = HINTS[hintI]; el.classList.remove('swap'); }, 250);
+}, 3500);
+
+// toolbar icons
+for (const [sel, name] of [['#back', 'back'], ['#fwd', 'fwd'], ['#rel', 'reload'], ['#set', 'sliders'], ['#add', 'plus']]) $(sel).innerHTML = ic(name);
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.look === 'gradient' && S.mode === 'auto') applyAll(); });
+applyAll();
+if (!S.setup) openWelcome(); else newTab();
+</script>
+</body>
+</html>
