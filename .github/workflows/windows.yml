@@ -3,12 +3,21 @@ name: Windows installer
 on:
   push:
     branches: [main]
-    paths: ['orbit-rust/**', 'installer/**', '.github/workflows/windows.yml']
+    paths:
+      - 'src/**'
+      - 'ui/**'
+      - 'assets/**'
+      - 'installer/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - '.github/workflows/windows.yml'
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -16,7 +25,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: orbit-rust
+          workspaces: .
 
       - name: Build Orbit
         run: cargo build --release
@@ -28,7 +37,7 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          $v = (Select-String -Path orbit-rust/Cargo.toml -Pattern '^version\s*=\s*"(.+)"').Matches[0].Groups[1].Value
+          $v = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"').Matches[0].Groups[1].Value
           "version=$v" >> $env:GITHUB_OUTPUT
 
       - name: Build the installer
@@ -45,4 +54,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Orbit-portable-exe
-          path: orbit-rust/target/release/orbit.exe
+          path: target/release/orbit.exe
+          if-no-files-found: error

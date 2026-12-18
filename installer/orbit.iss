@@ -20,7 +20,7 @@ DisableProgramGroupPage=yes
 DisableDirPage=auto
 OutputDir=..\dist
 OutputBaseFilename=Orbit-Setup-{#AppVersion}
-SetupIconFile=..\orbit-rust\assets\orbit.ico
+SetupIconFile=..\assets\orbit.ico
 UninstallDisplayIcon={app}\orbit.exe
 UninstallDisplayName=Orbit
 WizardStyle=modern
@@ -43,7 +43,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "..\orbit-rust\target\release\orbit.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\orbit.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Orbit"; Filename: "{app}\orbit.exe"
