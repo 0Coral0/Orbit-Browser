@@ -1,0 +1,72 @@
+name: iOS build
+
+# Builds Orbit for real iPhones and iPads (iphoneos SDK, not the simulator) with the current Xcode on GitHub's
+# macOS 26 runner, and packages an UNSIGNED Orbit-unsigned.ipa. No Apple account, certificate or secret is needed
+# or stored here. To install it, sign it with your own Apple ID using Sideloadly or AltStore (see orbit-mobile/README.md).
+
+on:
+  push:
+    branches: [main]
+    paths: ['orbit-mobile/ios/**', 'orbit-mobile/web/**', 'orbit-rust/ui/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show the Xcode and SDK in use
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: orbit-mobile/ios
+        run: xcodegen generate
+
+      - name: Archive for device (unsigned)
+        working-directory: orbit-mobile/ios
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project Orbit.xcodeproj \
+            -scheme Orbit \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Orbit.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build/xcodebuild.log
+
+      - name: Package the .ipa
+        working-directory: orbit-mobile/ios/build
+        run: |
+          set -e
+          APP=$(ls -d Orbit.xcarchive/Products/Applications/*.app | head -n 1)
+          echo "Packaging $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Orbit-unsigned.ipa Payload
+          ls -lh Orbit-unsigned.ipa
+
+      - name: Upload the .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-iOS-unsigned-ipa
+          path: orbit-mobile/ios/build/Orbit-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-iOS-build-log
+          path: orbit-mobile/ios/build/xcodebuild.log
+          if-no-files-found: ignore

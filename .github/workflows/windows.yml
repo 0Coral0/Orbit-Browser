@@ -1,0 +1,49 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+    paths: ['orbit-rust/**', 'installer/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: orbit-rust
+
+      - name: Build Orbit
+        working-directory: orbit-rust
+        run: cargo build --release
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Read the version from Cargo.toml
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path orbit-rust/Cargo.toml -Pattern '^version\s*=\s*"(.+)"').Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.ver.outputs.version }}" installer\orbit.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-Windows-Setup
+          path: dist/Orbit-Setup-*.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-portable-exe
+          path: orbit-rust/target/release/orbit.exe

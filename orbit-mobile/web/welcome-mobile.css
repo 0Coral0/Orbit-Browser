@@ -1,0 +1,25 @@
+/* Fits the desktop welcome page to a phone: no window controls, narrower steps, thumb-sized buttons. */
+body{padding-top:env(safe-area-inset-top)}
+#wtop{display:none}
+#winctl{display:none}
+.wstage{top:0;bottom:150px;padding:14px 16px 6px}
+.wfoot{height:150px;padding-bottom:env(safe-area-inset-bottom)}
+.wslide{width:100%;gap:12px}
+.wtitle{font-size:32px}
+.wh{font-size:26px}
+.wsub{font-size:14px}
+.wlogo .homelogo{width:120px;height:120px}
+.wlogo.big .homelogo{width:96px;height:96px}
+.wrow{flex-direction:column;gap:8px}
+.wrow>span{min-width:0;text-align:center}
+.wgrid{grid-template-columns:repeat(3,1fr)}
+.wthemes{grid-template-columns:repeat(2,1fr)}
+.wfeat{grid-template-columns:1fr}
+.wdot{width:52px}
+.wdot span{display:none}
+.wnav{flex-wrap:wrap;justify-content:center}
+.btn,.seg button{min-height:40px}
+.seg{flex-wrap:wrap;justify-content:center}
+.addrow{width:100%}
+.addrow .tx{min-width:0;width:100%}
+.wgo{width:100%}

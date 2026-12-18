@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- icon for Android 7 and below: the full square logo -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="128" android:viewportHeight="128">
+    <path android:fillColor="#141A24" android:pathData="M28,0H100A28,28 0 0 1 128,28V100A28,28 0 0 1 100,128H28A28,28 0 0 1 0,100V28A28,28 0 0 1 28,0Z" />
+    <group android:scaleX="0.78" android:scaleY="0.78" android:translateX="14" android:translateY="14">
+        <path android:strokeColor="#EBEEF4" android:strokeWidth="9" android:pathData="M93,64A29,29 0 1 1 35,64A29,29 0 1 1 93,64Z" />
+        <group android:rotation="-38" android:pivotX="64" android:pivotY="64">
+            <path android:strokeColor="#E9A23B" android:strokeWidth="9" android:pathData="M117,64A53,19 0 1 1 11,64A53,19 0 1 1 117,64Z" />
+        </group>
+        <path android:fillColor="#FFD27A" android:pathData="M113.5,29A7.5,7.5 0 1 1 98.5,29A7.5,7.5 0 1 1 113.5,29Z" />
+    </group>
+</vector>

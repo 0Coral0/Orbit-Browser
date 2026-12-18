@@ -1,18 +1,20 @@
-// ===== shared by the browser window and the welcome window =====
+// ===== shared by the browser window, the welcome window and the mobile apps =====
 const $ = (s) => document.querySelector(s);
 const send = (o) => window.ipc.postMessage(JSON.stringify(o));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 
+// "orbit" is the house palette: the slate of the logo with its amber moon. The others are alternatives.
 const THEMES = {
+  orbit:    { ink: '#141a24', dusk: '#1d2533', lift: '#2b3548', mist: '#ebeef4', dim: '#8e9bb0', ring: '#e9a23b', sun: '#ffd27a' },
   midnight: { ink: '#141a3a', dusk: '#232b5c', lift: '#303a78', mist: '#e8ebff', dim: '#9aa3d6', ring: '#7c8cff', sun: '#ffb347' },
   nebula:   { ink: '#1a0f2e', dusk: '#2b1a4d', lift: '#42286e', mist: '#f2e9ff', dim: '#b79fe3', ring: '#c084fc', sun: '#ff9ecb' },
   aurora:   { ink: '#0a1e25', dusk: '#112f3b', lift: '#1b4a5a', mist: '#e2fbff', dim: '#86b9c4', ring: '#2dd4bf', sun: '#a3e635' },
   ember:    { ink: '#22110e', dusk: '#391c16', lift: '#59291f', mist: '#fff0e6', dim: '#d1a28f', ring: '#fb7185', sun: '#fbbf24' },
-  daylight: { ink: '#eef1ff', dusk: '#dde3fb', lift: '#c3ccf3', mist: '#171e4d', dim: '#58628f', ring: '#4f63ff', sun: '#f08c00' },
+  daylight: { ink: '#f3f1ec', dusk: '#e6e2d9', lift: '#cfc9bb', mist: '#1d2230', dim: '#6a6f7c', ring: '#c4790e', sun: '#8a5a00' },
   mono:     { ink: '#101010', dusk: '#1d1d1d', lift: '#333333', mist: '#f2f2f2', dim: '#9a9a9a', ring: '#d0d0d0', sun: '#ffffff' }
 };
-const THEME_NAMES = { midnight: 'Midnight', nebula: 'Nebula', aurora: 'Aurora', ember: 'Ember', daylight: 'Daylight', mono: 'Mono' };
+const THEME_NAMES = { orbit: 'Orbit', midnight: 'Midnight', nebula: 'Nebula', aurora: 'Aurora', ember: 'Ember', daylight: 'Daylight', mono: 'Mono' };
 const ENGINES = {
   duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/?q=%s'], google: ['Google', 'https://www.google.com/search?q=%s'],
   bing: ['Bing', 'https://www.bing.com/search?q=%s'], brave: ['Brave Search', 'https://search.brave.com/search?q=%s'],
@@ -22,15 +24,15 @@ const CATALOG = [['YouTube', 'https://www.youtube.com'], ['Twitch', 'https://www
   ['Wikipedia', 'https://www.wikipedia.org'], ['GitHub', 'https://github.com'], ['Spotify', 'https://open.spotify.com'], ['Weather', 'https://weather.com'],
   ['Google', 'https://www.google.com'], ['Gmail', 'https://mail.google.com'], ['Discord', 'https://discord.com'], ['X', 'https://x.com'],
   ['Netflix', 'https://www.netflix.com'], ['Amazon', 'https://www.amazon.com'], ['Maps', 'https://www.openstreetmap.org'], ['Pinterest', 'https://www.pinterest.com']];
-const PALETTE = ['#ff7a90', '#c792ff', '#5fd3b0', '#ff9f6e', '#7c8cff', '#6ec8ff', '#9be37a', '#ffd166'];
+const PALETTE = ['#e9a23b', '#8e9bb0', '#d9674b', '#6fae9a', '#c9b37a', '#7f9bc0', '#b98a6a', '#9fb27a'];
 const TERMS = {
   planet: { add: 'New planet', one: 'planet', find: 'Finding your planet', found: 'Found your planet!', ask: 'Is this your planet?', no: 'Not it \u2014 moving on\u2026', sub: 'Planet' },
   tab: { add: 'New tab', one: 'tab', find: 'Loading', found: 'Loaded!', ask: 'Is this the page?', no: 'Nope \u2014 next one\u2026', sub: 'Tab' }
 };
 
-// ---------- settings (saved to disk by the Rust side) ----------
+// ---------- settings (saved to disk by the native side) ----------
 const defaults = () => ({
-  setup: false, name: '', look: 'gradient', hue: 235, sat: 55, grain: 30, mode: 'dark', theme: 'midnight', accent: '', sun: '',
+  setup: false, name: '', look: 'theme', hue: 215, sat: 40, grain: 0, mode: 'dark', theme: 'orbit', accent: '', sun: '',
   round: 'normal', tabw: 'normal', motion: 'full', compact: false, restore: 'home', historyOn: true,
   greet: true, date: true, clock: true, logoOn: true, stars: true, recentOn: true, iconMode: 'service', tile: 'm',
   picks: CATALOG.slice(0, 8).map(([n, u]) => ({ n, u })),
@@ -48,7 +50,7 @@ const save = () => { if (window.__noSave) return; clearTimeout(saveT); saveT = s
 const T = () => TERMS[S.term] || TERMS.planet;
 const speedF = () => ({ fast: .65, normal: 1, slow: 1.5 }[S.loadSpeed] || 1);
 
-// ---------- colours: a gradient made from one hue, or a classic theme ----------
+// ---------- colours: a gradient made from one hue, or a theme ----------
 function gradientColors() {
   const h = S.hue, s = S.sat, dark = S.mode === 'dark' || (S.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   const hsl = (hh, ss, ll) => `hsl(${((hh % 360) + 360) % 360} ${Math.round(ss)}% ${ll}%)`;
@@ -56,7 +58,7 @@ function gradientColors() {
     ? { ink: hsl(h, s * .55, 9), dusk: hsl(h, s * .5, 15), lift: hsl(h, s * .45, 25), mist: hsl(h, 70, 94), dim: hsl(h, 30, 72), ring: hsl(h + 8, Math.max(60, s), 70), sun: hsl(h + 160, 90, 68), g1: hsl(h, s * .7, 24), g2: hsl(h + 55, s * .7, 14) }
     : { ink: hsl(h, 70, 96), dusk: hsl(h, 55, 91), lift: hsl(h, 40, 82), mist: hsl(h, 55, 16), dim: hsl(h, 22, 40), ring: hsl(h, Math.max(60, s), 52), sun: hsl(h + 170, 90, 48), g1: hsl(h, s, 90), g2: hsl(h + 55, s, 82) };
 }
-const colors = () => { const c = Object.assign({}, S.look === 'gradient' ? gradientColors() : (THEMES[S.theme] || THEMES.midnight)); if (S.accent) c.ring = S.accent; if (S.sun) c.sun = S.sun; return c; };
+const colors = () => { const c = Object.assign({}, S.look === 'gradient' ? gradientColors() : (THEMES[S.theme] || THEMES.orbit)); if (S.accent) c.ring = S.accent; if (S.sun) c.sun = S.sun; return c; };
 const logoUri = (c) => 'url("data:image/svg+xml,' + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128' fill='none' stroke-linecap='round'><circle cx='64' cy='64' r='29' stroke='${c.mist}' stroke-width='12'/><ellipse cx='64' cy='64' rx='53' ry='19' transform='rotate(-38 64 64)' stroke='${c.ring}' stroke-width='12'/><circle cx='106' cy='29' r='10' fill='${c.sun}'/></svg>`) + '")';
 function applyTheme() {
   const c = colors(), st = document.documentElement.style, grad = S.look === 'gradient';
@@ -104,7 +106,9 @@ const IC = {
   top: '<path d="M12 20V6M6.5 11.5 12 6l5.5 5.5M5 3.5h14"/>',
   find: '<circle cx="10.5" cy="10.5" r="6.3"/><path d="M15.3 15.3 20 20M8 10.5h5"/>',
   down: '<path d="M12 4v10M7.5 10 12 14.5 16.5 10M5 19h14"/>',
-  command: '<path d="M9 9h6v6H9zM9 9V7a2 2 0 1 0-2 2h2zM15 9V7a2 2 0 1 1 2 2h-2zM9 15v2a2 2 0 1 1-2-2h2zM15 15v2a2 2 0 1 0 2-2h-2z"/>'
+  command: '<path d="M9 9h6v6H9zM9 9V7a2 2 0 1 0-2 2h2zM15 9V7a2 2 0 1 1 2 2h-2zM9 15v2a2 2 0 1 1-2-2h2zM15 15v2a2 2 0 1 0 2-2h-2z"/>',
+  dots: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  share: '<path d="M12 15V4M8 8l4-4 4 4M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>'
 };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || ''}</svg>`;
 
@@ -119,7 +123,7 @@ const logoSvg = (p) => `<svg class="homelogo" viewBox="0 0 128 128" fill="none" 
 <g class="mg" transform="rotate(-38 64 64)" mask="url(#${p}Hide)"><circle class="ld" r="7.5" opacity="0"><animateMotion dur="7s" repeatCount="indefinite" path="M117 64A53 19 0 1 1 11 64A53 19 0 1 1 117 64"/><animate attributeName="opacity" values="0;1;1" keyTimes="0;.5;1" calcMode="discrete" dur="7s" repeatCount="indefinite"/></circle></g>
 <g class="mg" transform="rotate(-38 64 64)"><circle class="ld" r="7.5"><animateMotion dur="7s" repeatCount="indefinite" path="M117 64A53 19 0 1 1 11 64A53 19 0 1 1 117 64"/><animate attributeName="opacity" values="1;0;0" keyTimes="0;.5;1" calcMode="discrete" dur="7s" repeatCount="indefinite"/></circle></g></svg>`;
 
-// ---------- small html builders used by both windows ----------
+// ---------- small html builders used everywhere ----------
 const iconSrc = (u) => {
   const h = hostOf(u); if (!h || S.iconMode === 'letters') return '';
   return S.iconMode === 'direct' ? `https://${h}/favicon.ico` : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=128`;
