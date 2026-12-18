@@ -19,7 +19,6 @@ jobs:
           workspaces: orbit-rust
 
       - name: Build Orbit
-        working-directory: orbit-rust
         run: cargo build --release
 
       - name: Install Inno Setup
